@@ -8,6 +8,8 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
       - run: sdkmanager "platforms;android-35" "ndk;27.2.12479018" "cmake;3.22.1"
       - name: Unit tests
         run: cmake -S . -B build-host && cmake --build build-host && ctest --test-dir build-host --output-on-failure
