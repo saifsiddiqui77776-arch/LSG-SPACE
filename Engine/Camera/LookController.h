@@ -9,7 +9,7 @@ class LookController {
     float vx_ = 0, vy_ = 0, px_ = 0, py_ = 0;
     bool touching_ = false;
     void turn(float dx, float dy) {
-        yaw += dx;
+        yaw = std::remainder(yaw + dx, 6.283185307f);
         pitch = std::clamp(pitch + dy, -1.5f, 1.5f);
     }
 public:
@@ -22,8 +22,8 @@ public:
         if (dt <= 0) return;
         if (touching_ || px_ != 0 || py_ != 0) {
             turn(px_, py_);
-            vx_ = 0.5f * (vx_ + px_ / dt);
-            vy_ = 0.5f * (vy_ + py_ / dt);
+            vx_ = std::clamp(0.5f * (vx_ + px_ / dt), -6.f, 6.f);
+            vy_ = std::clamp(0.5f * (vy_ + py_ / dt), -6.f, 6.f);
             px_ = py_ = 0;
         } else {
             const float decay = std::exp(-kDamping * dt), k = (1 - decay) / kDamping;
