@@ -15,7 +15,7 @@ public:
     void detach() override;
     void resize() override;
     bool drawable() const override { return width_ > 0 && height_ > 0; }
-    void draw(float yaw, float pitch) override;
+    void draw(const Frame& frame) override;
 private:
     void open(ANativeWindow* window, int width, int height, std::span<const Star> data);
     void upload(std::span<const Star> data);
@@ -25,7 +25,7 @@ private:
     EGLConfig config_{};
     EGLint width_{}, height_{};
     GLuint program_{}, vao_{}, vbo_{};
-    GLint mvp_{}, inverseExtent_{};
+    GLint mvp_{}, params_{}, rect_{}, sphere_{}, spin_{};
     GLsizei count_{};
     bool offscreen_{};
 };

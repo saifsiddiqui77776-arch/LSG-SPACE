@@ -110,8 +110,8 @@ void VulkanStars::makePipeline() {
     samples.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
     VkPipelineColorBlendAttachmentState additive{};
     additive.blendEnable = VK_TRUE;
-    additive.srcColorBlendFactor = additive.dstColorBlendFactor = VK_BLEND_FACTOR_ONE;
-    additive.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+    additive.srcColorBlendFactor = additive.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+    additive.dstColorBlendFactor = additive.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
     additive.colorWriteMask = 0xf;
     VkPipelineColorBlendStateCreateInfo blend{VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
     blend.attachmentCount = 1;
@@ -132,7 +132,7 @@ void VulkanStars::makePipeline() {
 }
 
 void VulkanStars::record(VkCommandBuffer cmd, VkFramebuffer target, VkExtent2D extent,
-                         float yaw, float pitch) const {
+                         const Frame& frame) const {
     VkClearValue clear{};
     clear.color = {{7.f / 255, 9.f / 255, 16.f / 255, 1}};
     VkRenderPassBeginInfo begin{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
@@ -148,9 +148,10 @@ void VulkanStars::record(VkCommandBuffer cmd, VkFramebuffer target, VkExtent2D e
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
     const VkDeviceSize offset = 0;
     vkCmdBindVertexBuffers(cmd, 0, 1, &buffer_, &offset);
-    const auto view = starView(Api::Vulkan, extent.width, extent.height, yaw, pitch);
-    vkCmdPushConstants(cmd, layout_, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(view), &view);
-    vkCmdDraw(cmd, 4, count_, 0, 0);
+    drawScene(Api::Vulkan, extent.width, extent.height, frame, [&](const StarView& view) {
+        vkCmdPushConstants(cmd, layout_, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(view), &view);
+        vkCmdDraw(cmd, 4, view.kind == 0 ? count_ : 1, 0, 0);
+    });
     vkCmdEndRenderPass(cmd);
 }
 

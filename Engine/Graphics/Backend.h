@@ -16,7 +16,7 @@ public:
     virtual void detach() = 0;
     virtual void resize() = 0;
     virtual bool drawable() const = 0;
-    virtual void draw(float yaw, float pitch) = 0;
+    virtual void draw(const Frame& frame) = 0;
 };
 std::unique_ptr<Backend> makeVulkan();
 std::unique_ptr<Backend> makeGles();

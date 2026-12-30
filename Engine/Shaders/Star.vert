@@ -2,23 +2,42 @@ layout(location=0) in vec3 position;
 layout(location=1) in vec3 color;
 layout(location=2) in float diameter;
 #ifdef LSG_VULKAN
-layout(push_constant) uniform Camera { mat4 mvp; vec2 inverseExtent; };
+layout(push_constant) uniform Camera { mat4 mvp; vec4 params; vec4 rect; vec4 sphere; vec4 spin; };
 #define VERTEX gl_VertexIndex
 layout(location=0) out vec3 tint;
 layout(location=1) out vec2 offset;
+layout(location=2) flat out vec2 style;
+layout(location=3) flat out vec4 body;
+layout(location=4) flat out vec4 rotation;
 #else
 uniform mat4 mvp;
-uniform vec2 inverseExtent;
+uniform vec4 params, rect, sphere, spin;
 #define VERTEX gl_VertexID
 out vec3 tint;
 out vec2 offset;
+flat out vec2 style;
+flat out vec4 body;
+flat out vec4 rotation;
 #endif
 
 void main() {
     // Four corners per instance avoid the optional Vulkan largePoints feature.
     offset = vec2(float(VERTEX & 1), float(VERTEX >> 1)) * 2.0 - 1.0;
-    vec4 clip = mvp * vec4(position, 1.0);
-    clip.xy += offset * diameter * inverseExtent * clip.w;
-    gl_Position = clip;
-    tint = color;
+    style = params.zw;
+    body = sphere;
+    rotation = spin;
+    if (style.x == 0.0) {
+        vec4 clip = mvp * vec4(position, 1.0);
+        clip.xy += offset * diameter * params.xy * clip.w;
+        gl_Position = clip;
+        tint = color;
+    } else {
+        vec2 point = rect.xy + offset * rect.zw;
+        vec2 ndc = 2.0 * point * params.xy - 1.0;
+        tint = vec3(ndc * vec2(0.5,-0.5) / params.xy, -style.y);
+#ifndef LSG_VULKAN
+        ndc.y = -ndc.y;
+#endif
+        gl_Position = vec4(ndc, 0.0, 1.0);
+    }
 }

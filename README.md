@@ -13,7 +13,7 @@
   <a href="ROADMAP.md">Roadmap</a>
 </p>
 
-**LSG SPACE** is a 3D universe explorer for Android built with a custom C++ engine. Drag to look around a sky of up to 6,000 stars. Lift your finger and the view glides to a stop. Touch again to stop it immediately.
+**LSG SPACE** is a 3D universe explorer for Android built with a custom C++ engine. Drag to look around a sky of up to 6,000 stars, pinch to zoom and use the joystick to fly. Tap a gridded sphere to orbit it. See the [camera controls](Docs/CameraScene.md#try-the-controls) for tracking, surface movement and reset.
 
 ![A Vulkan frame showing blue and amber stars against the night sky](Docs/images/starfield.png)
 
@@ -63,6 +63,6 @@ cmake --build build-host
 ctest --test-dir build-host --output-on-failure
 ```
 
-The six host suites cover math, vectors, core utilities, jobs, memory and graphics. The optional [Android GPU suite](Docs/Graphics.md#verification) compares pixels from both renderers and checks presentation across window changes.
+The nine host suites cover math, vectors, core utilities, jobs, memory, graphics, the scene graph, camera and touch navigation. The optional [Android GPU suite](Docs/Graphics.md#verification) compares pixels from both renderers and checks presentation across window changes.
 
 </details>

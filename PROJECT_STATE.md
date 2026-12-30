@@ -14,5 +14,10 @@ Phase 2 (Graphics Foundation): done. PR #5 merged as a5df27a. All six CI suites 
 - Both backends draw the 3D star field from shared shader sources. The renderer keeps GPU resources across ordinary window changes and handles resize, detach and reattach.
 - Local verification: six unit suites and the Android GPU suite passed on Mali-G57 MC2. See [graphics notes](Docs/Graphics.md) for scope and limitations.
 - Build 301c537: the user confirmed the phone test passed and supplied a screenshot showing the star field. The screenshot does not identify the active backend.
-Next: Phase 3 (Camera and Scene System), starting with the scene graph.
-Not present: HDR, planets, UI, release signing.
+
+Phase 3 (Camera and Scene System): done. PR #7. The Android build and nine CI suites passed for e2649c6.
+- Scene graph, object lifecycle, local and world transforms, free flight, tracking, orbit, spherical surface movement and multitouch controls. See [controls and validation](Docs/CameraScene.md).
+- Local verification: nine host suites plus the Android GPU suite passed on Mali-G57 MC2. Scene, camera and navigation also passed UBSan checks.
+- Phone screenshots show the landscape controls, free view and the centered blue target with its selection ring. Gesture smoothness, surface movement, rotation and resume remain unconfirmed on the installed APK.
+- The two gridded spheres are synthetic navigation references. Free flight has no collision checks; surface clearance applies only to the tracked sphere. No planetary terrain, HDR, full application UI or release signing yet.
+Next: Phase 4 (Space Environment), starting with sky rendering.

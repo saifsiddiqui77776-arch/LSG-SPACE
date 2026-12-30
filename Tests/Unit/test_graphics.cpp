@@ -20,8 +20,8 @@ int main() {
     CHECK(surfaceSize(UINT32_MAX, 16, 1920, 1) == 16);
     CHECK(surfaceSize(UINT32_MAX, 16, 1920, 0) == 0);
     CHECK(surfaceSize(0, 16, 1920, 1024) == 0);
-    const auto vk = starView(Api::Vulkan, 1920, 1080, 0, 0);
-    const auto gl = starView(Api::GLES, 1920, 1080, 0, 0);
+    const auto vk = starView(Api::Vulkan, 1920, 1080, {});
+    const auto gl = starView(Api::GLES, 1920, 1080, {});
     CHECK(vk.mvp.m[0] == gl.mvp.m[0]);
     CHECK(vk.mvp.m[5] == -gl.mvp.m[5]);
     CHECK(std::abs(vk.invHeight * 1080 - 1) < 1e-6f);

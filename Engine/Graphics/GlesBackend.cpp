@@ -102,8 +102,11 @@ void GlesBackend::upload(std::span<const Star> data) {
         throw GraphicsError{};
     }
     mvp_ = glGetUniformLocation(program_, "mvp");
-    inverseExtent_ = glGetUniformLocation(program_, "inverseExtent");
-    if (mvp_ < 0 || inverseExtent_ < 0) throw GraphicsError{};
+    params_ = glGetUniformLocation(program_, "params");
+    rect_ = glGetUniformLocation(program_, "rect");
+    sphere_ = glGetUniformLocation(program_, "sphere");
+    spin_ = glGetUniformLocation(program_, "spin");
+    if (mvp_ < 0 || params_ < 0 || rect_ < 0 || sphere_ < 0 || spin_ < 0) throw GraphicsError{};
     glGenVertexArrays(1, &vao_);
     glBindVertexArray(vao_);
     glGenBuffers(1, &vbo_);
@@ -125,19 +128,23 @@ void GlesBackend::resize() {
     eglCheck(eglQuerySurface(display_, surface_, EGL_HEIGHT, &height_), "surface height");
 }
 
-void GlesBackend::draw(float yaw, float pitch) {
+void GlesBackend::draw(const Frame& frame) {
     if (width_ < 1 || height_ < 1) return;
-    const auto view = starView(Api::GLES, width_, height_, yaw, pitch);
     glViewport(0, 0, width_, height_);
     glClearColor(7.f / 255, 9.f / 255, 16.f / 255, 1);
     glClear(GL_COLOR_BUFFER_BIT);
     glEnable(GL_BLEND);
-    glBlendFunc(GL_ONE, GL_ONE);
+    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     glUseProgram(program_);
-    glUniformMatrix4fv(mvp_, 1, GL_FALSE, view.mvp.m.data());
-    glUniform2f(inverseExtent_, view.invWidth, view.invHeight);
     glBindVertexArray(vao_);
-    glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, count_);
+    drawScene(Api::GLES, width_, height_, frame, [&](const StarView& view) {
+        glUniformMatrix4fv(mvp_, 1, GL_FALSE, view.mvp.m.data());
+        glUniform4f(params_, view.invWidth, view.invHeight, view.kind, view.state);
+        glUniform4fv(rect_, 1, view.rect.data());
+        glUniform4fv(sphere_, 1, view.sphere.data());
+        glUniform4fv(spin_, 1, view.spin.data());
+        glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, view.kind == 0 ? count_ : 1);
+    });
     glCheck("GL star draw");
     if (!offscreen_) eglCheck(eglSwapBuffers(display_, surface_), "present ES frame");
 }

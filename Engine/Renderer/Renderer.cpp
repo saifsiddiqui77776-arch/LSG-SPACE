@@ -45,10 +45,10 @@ bool Renderer::recover() {
     return true;
 }
 
-void Renderer::draw(float yaw, float pitch) {
+void Renderer::draw(const Frame& frame) {
     if (!ready()) return;
     try {
-        backend_->draw(yaw, pitch);
+        backend_->draw(frame);
         recovery_.retried = false;
         return;
     } catch (const GraphicsError&) {

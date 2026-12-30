@@ -13,7 +13,7 @@ public:
     ~VulkanStars();
     void init(std::span<const Star> stars, VkFormat format, VkImageLayout finalLayout);
     void record(VkCommandBuffer commands, VkFramebuffer target, VkExtent2D extent,
-                float yaw, float pitch) const;
+                const Frame& frame) const;
     VkRenderPass pass{};
 private:
     void makePipeline();
