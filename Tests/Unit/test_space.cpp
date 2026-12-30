@@ -1,12 +1,32 @@
 #include <cstdio>
 #include <vector>
 #include "Graphics/StarView.h"
+#include "Universe/StarField.h"
 
 using namespace lsg;
 static int failures = 0;
 #define CHECK(x) do { if (!(x)) { std::printf("FAIL line %d: %s\n", __LINE__, #x); ++failures; } } while (0)
 
 int main() {
+    CHECK(std::abs(relativeFlux(1)/relativeFlux(6)-100) < 1e-4);
+    CHECK(stellarTint(3200).x > stellarTint(3200).z);
+    CHECK(stellarTint(12000).x < stellarTint(12000).z);
+    auto field = makeStarField(20261231,6000);
+    auto other = makeStarField(20261230,6000);
+    CHECK(field[0].x != other[0].x);
+    int plane = 0, bright = 0, warm = 0;
+    for (size_t i=0; i<field.size(); ++i) {
+        const auto& s = field[i];
+        const Vec3d p{s.x,s.y,s.z};
+        CHECK(std::abs(p.length()-50) < 1e-4 && s.size > 1 && s.size < 5);
+        CHECK(s.r > 0 && s.g > 0 && s.b > 0);
+        plane += std::abs(sky::fromWorld(p).y) < 5;
+        bright += std::max({s.r,s.g,s.b}) > 1;
+        warm += s.r > s.b;
+    }
+    CHECK(plane > 1500 && plane < 2400);
+    CHECK(bright > 500 && bright < 1500);
+    CHECK(warm > 2000 && warm < 5000);
     const Vec3d v{1.5, -2, 3};
     CHECK((sky::toWorld(sky::fromWorld(v))-v).length() < 1e-12);
     for (auto api : {Api::Vulkan,Api::GLES}) {
