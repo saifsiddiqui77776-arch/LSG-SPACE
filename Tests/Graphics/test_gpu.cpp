@@ -1,4 +1,5 @@
 #include <cstdio>
+#include <string_view>
 #include <vector>
 #include "Graphics/VulkanStars.h"
 #include "Graphics/GlesBackend.h"
@@ -6,7 +7,7 @@
 
 using namespace lsg;
 namespace {
-constexpr uint32_t w = 320, h = 180;
+uint32_t w = 320, h = 180;
 constexpr VkFormat format = VK_FORMAT_R8G8B8A8_UNORM;
 using Pixels = std::vector<unsigned char>;
 
@@ -102,6 +103,11 @@ struct Offscreen {
 }
 
 int main(int argc, char** argv) try {
+    if (argc == 3) {
+        if (std::string_view(argv[2]) == "portrait") { w = 720; h = 1280; }
+        else if (std::string_view(argv[2]) == "landscape") { w = 1600; h = 720; }
+        else return 1;
+    }
     auto data = makeStarField(20261231u, 6000);
     Offscreen scene;
     scene.init();
@@ -116,16 +122,17 @@ int main(int argc, char** argv) try {
     nav.camera.zoom(1.7);
     for (int i = 0; i < 60; ++i) nav.update(1./60);
     frames[3] = nav.frame();
-    nav.action(Controls::Action::Focus, {w,h});
+    const Layout layout{float(w),float(h)};
+    nav.action(Controls::Action::Focus, layout);
     for (int i = 0; i < 90; ++i) nav.update(1./60);
     frames[4] = nav.frame();
-    nav.action(Controls::Action::Surface, {w,h});
+    nav.action(Controls::Action::Surface, layout);
     for (int i = 0; i < 120; ++i) nav.update(1./60);
     nav.camera.press();
     nav.camera.turn(0,0.42);
     nav.update(0.02);
     frames[5] = nav.frame();
-    if (argc == 2) {
+    if (argc >= 2) {
         // Optional raw RGBA strip for visual inspection of the navigation states.
         auto* file = std::fopen(argv[1], "wb");
         if (!file) return 1;

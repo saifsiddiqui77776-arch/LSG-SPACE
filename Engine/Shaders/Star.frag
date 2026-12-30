@@ -14,9 +14,40 @@ flat in vec4 rotation;
 #endif
 layout(location=0) out vec4 pixel;
 
-vec3 skyLight(vec3 direction) {
-    float disk = exp2(-18.0*direction.y*direction.y);
-    return vec3(0.018,0.023,0.049) + disk*vec3(0.052,0.078,0.135);
+// Smooth value noise. Hash four lattice corners in parallel. Keep inputs in
+// world directions so the sky has no longitude seam and never scrolls on pan.
+float cloud(vec2 p) {
+    vec2 cell = floor(p);
+    vec2 t = fract(p);
+    t = t*t*(3.0-2.0*t);
+    vec4 a = vec4(cell.xy, cell.xy+1.0);
+    vec4 h = fract(a.xzxz*0.1031 + a.yyww*0.13787);
+    h *= h+31.32;
+    h = fract(h*(h+7.11));
+    return mix(mix(h.x,h.y,t.x),mix(h.z,h.w,t.x),t.y);
+}
+
+vec3 skyLight(vec3 d) {
+    vec2 p = vec2(d.x+0.37*d.z,d.y-0.21*d.z);
+    float wide = cloud(4.3*p+2.8);
+    float disk = exp2(-16.0*d.y*d.y);
+    vec3 base = vec3(0.013,0.018,0.039) + vec3(0.014,0.020,0.043)*wide;
+    if (disk < 0.001) return base;
+    vec2 q = vec2(d.x-0.63*d.z,d.y+0.15*d.z);
+    float wisps = cloud(q*12.0 + wide);
+    float folds = cloud(p*27.0 + wisps*1.6);
+    float fine = cloud(q*64.0 + folds) + 0.5*cloud(p*161.0);
+    float density = 0.34*wide + 0.31*wisps + 0.23*folds + 0.12*fine;
+    float y = d.y + (density-0.53)*0.21;
+    float lane = y + (folds-0.5)*0.056 + (fine-0.75)*0.023;
+    float dust = exp2(-720.0*lane*lane)*smoothstep(0.28,0.68,density);
+    float core = exp2(-10.0*(1.0-dot(d,vec3(0.43,0.0,-0.90283))));
+    float spine = exp2(-125.0*y*y);
+    vec3 light = mix(vec3(0.11,0.18,0.31),vec3(0.52,0.34,0.23),core);
+    vec3 gas = mix(vec3(0.10,0.22,0.38),vec3(0.43,0.11,0.24),smoothstep(0.33,0.74,wide));
+    vec3 halo = disk*(0.11+0.44*density)*light;
+    vec3 clouds = gas*disk*smoothstep(0.49,0.84,density)*0.49;
+    return base + (halo + clouds + light*spine*density*density*1.7)*(1.0-0.86*dust);
 }
 
 // Synthetic reference spheres. Ray intersection keeps the horizon correct
