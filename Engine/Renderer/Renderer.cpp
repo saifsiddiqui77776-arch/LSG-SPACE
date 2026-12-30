@@ -1,7 +1,6 @@
 #include "Renderer/Renderer.h"
 #include <android/log.h>
 #include "Mathematics/Mat4.h"
-#include "Universe/StarField.h"
 
 #define LOG(...) __android_log_print(ANDROID_LOG_INFO, "LSGSpace", __VA_ARGS__)
 
@@ -42,6 +41,7 @@ GLuint compile(GLenum type, const char* src) {
 }
 
 bool Renderer::init(ANativeWindow* window) {
+    shutdown();
     display_ = eglGetDisplay(EGL_DEFAULT_DISPLAY);
     if (!eglInitialize(display_, nullptr, nullptr)) return false;
     const EGLint cfgAttr[] = {EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT, EGL_SURFACE_TYPE,
@@ -68,13 +68,27 @@ bool Renderer::init(ANativeWindow* window) {
     if (!linked) { LOG("program link failed"); shutdown(); return false; }
     mvp_ = glGetUniformLocation(program_, "mvp");
 
-    const auto stars = makeStarField(20261231u, 6000);
-    count_ = static_cast<int>(stars.size());
+    const auto stars = loadStarField(starCache_, 20261231u);
+    if (stars.empty()) {
+        LOG("CPU star allocation failed");
+        shutdown();
+        return false;
+    }
     glGenVertexArrays(1, &vao_);
     glBindVertexArray(vao_);
     glGenBuffers(1, &vbo_);
     glBindBuffer(GL_ARRAY_BUFFER, vbo_);
-    glBufferData(GL_ARRAY_BUFFER, stars.size() * sizeof(Star), stars.data(), GL_STATIC_DRAW);
+    glBufferData(GL_ARRAY_BUFFER, stars.size_bytes(), stars.data(), GL_STATIC_DRAW);
+    const GLenum error = glGetError();
+    if (error != GL_NO_ERROR) {
+        LOG("star buffer setup failed: 0x%x", error);
+        shutdown();
+        return false;
+    }
+    count_ = static_cast<int>(stars.size());
+    const auto memory = starCache_.stats();
+    LOG("star cache CPU %zu/%zu bytes, peak %zu; VBO payload %zu bytes",
+        memory.used, memory.limit, memory.peak, stars.size_bytes());
     const int sizes[] = {3, 3, 1};
     size_t offset = 0;
     for (GLuint i = 0; i < 3; ++i) {
@@ -108,6 +122,13 @@ void Renderer::draw(float yaw, float pitch) {
     }
 }
 
+void Renderer::trimMemory() {
+    // glBufferData copies its input. The live VBO needs no CPU backing copy.
+    const auto bytes = starCache_.stats().used;
+    starCache_.clear();
+    LOG("released %zu CPU star cache bytes", bytes);
+}
+
 void Renderer::shutdown() {
     if (display_ == EGL_NO_DISPLAY) return;
     // Destroying the context frees its GL objects.
@@ -119,5 +140,6 @@ void Renderer::shutdown() {
     surface_ = EGL_NO_SURFACE;
     context_ = EGL_NO_CONTEXT;
     program_ = vao_ = vbo_ = 0;
+    count_ = 0;
 }
 }
