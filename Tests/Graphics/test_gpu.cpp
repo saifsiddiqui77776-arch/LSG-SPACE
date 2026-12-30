@@ -58,11 +58,11 @@ struct Offscreen {
         vkCheck(vkAllocateCommandBuffers(d, &alloc, &cmd), "test commands");
     }
 
-    Pixels render(VulkanStars& stars, float yaw) {
+    Pixels render(VulkanStars& stars, const Frame& frame) {
         vkCheck(vkResetCommandBuffer(cmd, 0), "reset test commands");
         VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
         vkCheck(vkBeginCommandBuffer(cmd, &begin), "begin test commands");
-        stars.record(cmd, target.framebuffer, {w,h}, yaw, 0.2f);
+        stars.record(cmd, target.framebuffer, {w,h}, frame);
         VkMemoryBarrier barrier{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
         barrier.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
         barrier.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
@@ -101,29 +101,57 @@ struct Offscreen {
 };
 }
 
-int main() try {
+int main(int argc, char** argv) try {
     auto data = makeStarField(20261231u, 6000);
     Offscreen scene;
     scene.init();
     VulkanStars stars(scene.vk);
     stars.init(data, format, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
     scene.target.init(scene.vk.device, stars.pass, scene.image, format, {w,h});
-    auto first = scene.render(stars, 0);
-    auto second = scene.render(stars, 0.7f);
-    if (first == second || first != scene.render(stars, 0)) return 1;
+    Navigation nav;
+    std::array<Frame,6> frames{};
+    frames[1].camera.orientation = Quat::fromAxisAngle({0,1,0}, -0.7);
+    frames[2] = nav.frame();
+    nav.camera.pan(0.1,0.02);
+    nav.camera.zoom(1.7);
+    for (int i = 0; i < 60; ++i) nav.update(1./60);
+    frames[3] = nav.frame();
+    nav.action(Controls::Action::Focus, {w,h});
+    for (int i = 0; i < 90; ++i) nav.update(1./60);
+    frames[4] = nav.frame();
+    nav.action(Controls::Action::Surface, {w,h});
+    for (int i = 0; i < 120; ++i) nav.update(1./60);
+    nav.camera.press();
+    nav.camera.turn(0,0.42);
+    nav.update(0.02);
+    frames[5] = nav.frame();
+    if (argc == 2) {
+        // Optional raw RGBA strip for visual inspection of the navigation states.
+        auto* file = std::fopen(argv[1], "wb");
+        if (!file) return 1;
+        for (size_t i = 2; i < frames.size(); ++i) {
+            auto image = scene.render(stars, frames[i]);
+            if (std::fwrite(image.data(), 1, image.size(), file) != image.size()) return 1;
+        }
+        if (std::fclose(file)) return 1;
+    }
+    auto first = scene.render(stars, frames[0]);
+    if (first == scene.render(stars, frames[1]) || first != scene.render(stars, frames[0])) return 1;
     int bright = 0;
     for (size_t i = 0; i < first.size(); i += 4) bright += first[i] > 64;
     std::printf("Vulkan bright pixels: %d\n", bright);
     if (bright < 100 || bright > int(w*h/2)) return 1;
     GlesBackend gl;
-    for (int i = 0; i < 3; ++i) {
+    for (int i = 0; i < int(frames.size()); ++i) {
         gl.attachOffscreen(w, h, data);
         if (!i) std::printf("GLES: %s\n", glGetString(GL_VERSION));
-        gl.draw(i == 1 ? 0.7f : 0, 0.2f);
+        gl.draw(frames[i]);
         Pixels pixels(w*h*4);
         glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
         if (glGetError() != GL_NO_ERROR) return 1;
-        const auto& expected = i == 1 ? second : first;
+        const auto expected = scene.render(stars, frames[i]);
+        if (i == 2 && expected == first) return 1;
+        if (i == 4 && expected[4*(w*(h/2)+w/2)+2] < 65) return 1;
         int differences = 0;
         for (uint32_t y = 0; y < h; ++y) {
             for (uint32_t x = 0; x < w; ++x) {

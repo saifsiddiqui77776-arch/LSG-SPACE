@@ -22,7 +22,7 @@ VkSurfaceFormatKHR chooseFormat(VulkanDevice& vk) {
     throw GraphicsError{};
 }
 
-struct Frame {
+struct SwapImage {
     VulkanTarget target;
     // Presentation can outlive the submit fence. Reuse only after reacquiring
     // this exact image, when its previous presentation has consumed the signal.
@@ -36,7 +36,7 @@ public:
     void detach() override;
     void resize() override { dirty_ = true; }
     bool drawable() const override { return dirty_ || chain_; }
-    void draw(float yaw, float pitch) override;
+    void draw(const Frame& scene) override;
 private:
     void rebuild();
     void releaseImages();
@@ -51,7 +51,7 @@ private:
     VkCommandBuffer cmd_{};
     VkFence finished_{};
     VkSemaphore acquired_{};
-    std::vector<Frame> frames_;
+    std::vector<SwapImage> frames_;
     bool dirty_{};
     unsigned invalidations_{};
 };
@@ -155,7 +155,7 @@ void VulkanBackend::invalidate() {
     dirty_ = true;
 }
 
-void VulkanBackend::draw(float yaw, float pitch) {
+void VulkanBackend::draw(const Frame& scene) {
     if (dirty_) rebuild();
     if (!chain_) return;
     const auto d = vk_.device;
@@ -171,7 +171,7 @@ void VulkanBackend::draw(float yaw, float pitch) {
     VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
     begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     vkCheck(vkBeginCommandBuffer(cmd_, &begin), "begin frame");
-    stars_->record(cmd_, frame.target.framebuffer, extent_, yaw, pitch);
+    stars_->record(cmd_, frame.target.framebuffer, extent_, scene);
     vkCheck(vkEndCommandBuffer(cmd_), "end frame");
     VkPipelineStageFlags waitStage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
     VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};

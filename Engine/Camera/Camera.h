@@ -32,7 +32,11 @@ public:
     void press() { look_.press(); }
     void release() { look_.release(); }
     void turn(float x, float y) {
-        if (mode_ == Mode::Focus) freeFly();
+        if (mode_ == Mode::Focus) {
+            freeFly();
+            look_.press();
+        }
+        if (mode_ == Mode::Surface && y != 0) leveling_ = false;
         look_.drag(x, y);
     }
     void zoom(double ratio) {

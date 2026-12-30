@@ -9,7 +9,7 @@ public:
     bool init(ANativeWindow* window);
     void resize();
     void detach();
-    void draw(float yaw, float pitch);
+    void draw(const Frame& frame);
     void trimMemory();
     void shutdown();
     bool ready() const { return window_ && backend_ && backend_->drawable(); }

@@ -3,12 +3,14 @@
 #include <cstdio>
 #include <memory>
 #include "Renderer/Renderer.h"
+#include "Scene/Navigation.h"
 
 namespace lsg {
 // Android's ImageReader gives both producers a real ANativeWindow without
 // needing a second Activity. Consume each frame before requesting another.
 inline bool windowTest() {
     Renderer renderer;
+    Navigation navigation;
     auto gl = makeGles();
     const auto data = makeStarField(20261231u, 6000);
     for (int width : {320, 480, 320}) {
@@ -22,14 +24,15 @@ inline bool windowTest() {
                 if (!renderer.init(window) || renderer.api() != api || !renderer.ready()) return false;
             } else gl->attach(window, data);
             for (int i = 0; i < 6; ++i) {
+                navigation.update(0.05);
                 if (api == Api::Vulkan) {
                     if (i == 2) renderer.resize();
                     if (i == 4) renderer.trimMemory();
-                    renderer.draw(0.1f * i, 0);
+                    renderer.draw(navigation.frame());
                     if (renderer.api() != api) return false;
                 } else {
                     if (i == 2) gl->resize();
-                    gl->draw(0.1f * i, 0);
+                    gl->draw(navigation.frame());
                 }
                 AImage* image = nullptr;
                 if (AImageReader_acquireNextImage(raw, &image) != AMEDIA_OK) return false;
