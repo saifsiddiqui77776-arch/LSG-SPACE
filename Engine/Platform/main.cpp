@@ -18,6 +18,7 @@ void onCommand(android_app* a, int32_t cmd) {
     if (cmd == APP_CMD_INIT_WINDOW && a->window && !app.renderer.init(a->window))
         LSG_ERROR("renderer init failed");
     if (cmd == APP_CMD_TERM_WINDOW) app.renderer.shutdown();
+    if (cmd == APP_CMD_LOW_MEMORY) app.renderer.trimMemory();
     if (cmd == APP_CMD_RESUME) app.visible = true;
     if (cmd == APP_CMD_PAUSE) {
         app.visible = false;
