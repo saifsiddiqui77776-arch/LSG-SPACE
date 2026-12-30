@@ -17,7 +17,9 @@ void onCommand(android_app* a, int32_t cmd) {
     App& app = *static_cast<App*>(a->userData);
     if (cmd == APP_CMD_INIT_WINDOW && a->window && !app.renderer.init(a->window))
         LSG_ERROR("renderer init failed");
-    if (cmd == APP_CMD_TERM_WINDOW) app.renderer.shutdown();
+    if (cmd == APP_CMD_TERM_WINDOW) app.renderer.detach();
+    if (cmd == APP_CMD_WINDOW_RESIZED || cmd == APP_CMD_CONFIG_CHANGED ||
+        cmd == APP_CMD_WINDOW_REDRAW_NEEDED) app.renderer.resize();
     if (cmd == APP_CMD_LOW_MEMORY) app.renderer.trimMemory();
     if (cmd == APP_CMD_RESUME) app.visible = true;
     if (cmd == APP_CMD_PAUSE) {
@@ -70,7 +72,7 @@ void android_main(android_app* a) {
         app.renderer.draw(app.look.yaw, app.look.pitch);
         elapsed += dt;
         if (++frames, elapsed >= 2.0) {
-            LSG_INFO("fps %.1f", frames / elapsed);
+            LSG_INFO("%s fps %.1f", app.renderer.api() == lsg::Api::Vulkan ? "Vulkan" : "GLES", frames / elapsed);
             elapsed = 0;
             frames = 0;
         }

@@ -1,0 +1,32 @@
+#pragma once
+#include <EGL/egl.h>
+#include <GLES3/gl3.h>
+#include "Graphics/Backend.h"
+
+namespace lsg {
+class GlesBackend final : public Backend {
+public:
+    GlesBackend() = default;
+    GlesBackend(const GlesBackend&) = delete;
+    GlesBackend& operator=(const GlesBackend&) = delete;
+    ~GlesBackend() override;
+    void attach(ANativeWindow* window, std::span<const Star> data) override;
+    void attachOffscreen(int width, int height, std::span<const Star> data);
+    void detach() override;
+    void resize() override;
+    bool drawable() const override { return width_ > 0 && height_ > 0; }
+    void draw(float yaw, float pitch) override;
+private:
+    void open(ANativeWindow* window, int width, int height, std::span<const Star> data);
+    void upload(std::span<const Star> data);
+    EGLDisplay display_ = EGL_NO_DISPLAY;
+    EGLContext context_ = EGL_NO_CONTEXT;
+    EGLSurface surface_ = EGL_NO_SURFACE;
+    EGLConfig config_{};
+    EGLint width_{}, height_{};
+    GLuint program_{}, vao_{}, vbo_{};
+    GLint mvp_{}, inverseExtent_{};
+    GLsizei count_{};
+    bool offscreen_{};
+};
+} // namespace lsg
