@@ -50,6 +50,25 @@ vec3 skyLight(vec3 d) {
     return base + (halo + clouds + light*spine*density*density*1.7)*(1.0-0.86*dust);
 }
 
+// Projected stellar photosphere. Evaluate texture in object space so that
+// spots and granules remain attached to the surface through an orbit.
+vec3 photosphere(vec3 n, float facing) {
+    vec2 p = n.xy + n.z*vec2(0.41,-0.65);
+    vec2 q = n.yz + n.x*vec2(-0.53,0.57);
+    float cells = cloud(p*13.0)*0.6 + cloud(q*24.0)*0.4;
+    float granules = cloud(q*86.0+cells*3.0) + cloud(p*152.0)*0.5;
+    float spots = smoothstep(0.72,0.88,cells+0.04*granules);
+    float energy = (0.54+0.46*facing)*(0.38+0.60*cells+0.43*granules)*(1.0-0.91*spots);
+    return mix(vec3(1.22,0.26,0.022),vec3(2.5,1.14,0.31),energy)*energy;
+}
+
+vec3 pointLight() {
+    float r2 = dot(offset,offset);
+    float core = exp2(-4.6*r2);
+    float glow = 0.032*exp2(-0.37*r2) + 0.004*exp2(-0.13*r2);
+    return tint*(core + style.y*glow*(1.0-smoothstep(16.0,25.0,r2)));
+}
+
 // Synthetic reference spheres. Ray intersection keeps the horizon correct
 // when the camera is close enough for the center to leave the screen.
 vec4 beacon() {
@@ -63,12 +82,20 @@ vec4 beacon() {
         float distanceScale = smoothstep(1.0,3.0,length(body.xyz));
         float decay = mix(92.0,5.0,distanceScale);
         float glow = 0.45*exp(-decay*(d-1.0)) * (1.0-smoothstep(1.6,2.3,d));
+        if (style.x == 1.0) {
+            vec3 n = closest/d;
+            n += 2.0*cross(rotation.xyz,cross(rotation.xyz,n)+rotation.w*n);
+            vec2 p = n.xy+n.z*vec2(0.38,0.83);
+            float rays = cloud(p*17.0) + 0.5*cloud(p*51.0);
+            glow *= (1.0+1.5*rays);
+        }
         float ring = body.w * (1.0-smoothstep(0.015,0.045,abs(d-1.35)));
         return vec4(hue*glow + vec3(0.54,0.86,1.0)*ring*distanceScale,0.0);
     }
     float facing = sqrt(max(0.0,1.0-d*d));
     vec3 n = closest-ray*facing;
     vec3 local = n+2.0*cross(rotation.xyz,cross(rotation.xyz,n)+rotation.w*n);
+    if (style.x == 1.0) return vec4(photosphere(local,facing),1.0);
     // A graticule gives the eye a fixed reference during orbit and surface travel.
     vec2 uv = vec2(atan(local.z,local.x),asin(clamp(local.y,-1.0,1.0)))*3.81972;
     vec2 lines = smoothstep(vec2(0.46),vec2(0.5),abs(fract(uv+0.5)-0.5));
@@ -115,9 +142,7 @@ vec4 control() {
 
 void main() {
     if (style.x < 0.0) pixel = vec4(skyLight(normalize(tint)),1.0);
-    else if (style.x == 0.0) {
-        float coverage = 1.0 - smoothstep(0.3, 1.0, length(offset));
-        pixel = vec4(tint * coverage, 0.0);
-    } else if (style.x < 3.0) pixel = beacon();
+    else if (style.x == 0.0) pixel = vec4(pointLight(), 0.0);
+    else if (style.x < 3.0) pixel = beacon();
     else pixel = control();
 }
