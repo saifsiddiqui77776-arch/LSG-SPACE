@@ -6,12 +6,12 @@
 
 - Vulkan uses one graphics/present queue, FIFO presentation, one submission in flight and a render-complete semaphore per swapchain image. Resize invalidates the swapchain. Detaching releases the surface and its images. The device and compatible star pipeline can be reused.
 - GLES requests ES 3.2 and accepts ES 3.0 or later. It keeps the context, program and vertex buffer when the EGL surface changes.
-- Both backends use the same 3D positions, projection and swipe angles. `StarView.h` adjusts the Vulkan Y axis and depth range. Each star is a four-vertex instanced quad with additive blending.
+- Both backends use the same 3D positions, projection and camera pose. `StarView.h` adjusts the Vulkan Y axis and depth range. Each star is a four-vertex instanced quad with additive blending. [Phase 3](CameraScene.md) adds the nearby references and controls.
 - `Engine/Shaders/Compile.cmake` embeds the shared GLSL sources for GLES and compiles Vulkan SPIR-V with the NDK host tool `glslc`. The local GPU suite uses `glslangValidator` instead.
 
 ## Verification
 
-The default host build runs six unit suites. The graphics suite checks recovery, image count, surface size and projection conventions. The Android CI build also compiles the app and shaders for arm64-v8a and armeabi-v7a.
+The Phase 2 host build ran six unit suites. The graphics suite checks recovery, image count, surface size and projection conventions. The Android CI build also compiles the app and shaders for arm64-v8a and armeabi-v7a.
 
 On a 64-bit Android Termux environment with the Android headers, CMake, Ninja and `glslangValidator`, run:
 
