@@ -1,21 +1,29 @@
 #include <android_native_app_glue.h>
-#include <algorithm>
+#include "Camera/LookController.h"
+#include "Core/FrameTimer.h"
+#include "Core/Log.h"
 #include "Renderer/Renderer.h"
 
 namespace {
 struct App {
     lsg::Renderer renderer;
-    float yaw = 0, pitch = 0, lastX = 0, lastY = 0;
+    lsg::LookController look;
+    float lastX = 0, lastY = 0;
     int pointer = -1;
     bool visible = true;
 };
 
 void onCommand(android_app* a, int32_t cmd) {
     App& app = *static_cast<App*>(a->userData);
-    if (cmd == APP_CMD_INIT_WINDOW && a->window) app.renderer.init(a->window);
+    if (cmd == APP_CMD_INIT_WINDOW && a->window && !app.renderer.init(a->window))
+        LSG_ERROR("renderer init failed");
     if (cmd == APP_CMD_TERM_WINDOW) app.renderer.shutdown();
     if (cmd == APP_CMD_RESUME) app.visible = true;
-    if (cmd == APP_CMD_PAUSE) app.visible = false;
+    if (cmd == APP_CMD_PAUSE) {
+        app.visible = false;
+        app.look.release();
+        app.look.stop();
+    }
 }
 
 int32_t onInput(android_app* a, AInputEvent* e) {
@@ -24,10 +32,13 @@ int32_t onInput(android_app* a, AInputEvent* e) {
     const int action = AMotionEvent_getAction(e) & AMOTION_EVENT_ACTION_MASK;
     const float x = AMotionEvent_getX(e, 0), y = AMotionEvent_getY(e, 0);
     const int id = AMotionEvent_getPointerId(e, 0);
-    if (action == AMOTION_EVENT_ACTION_MOVE && id == app.pointer) {
-        app.yaw += (x - app.lastX) * 0.003f;
-        app.pitch = std::clamp(app.pitch + (y - app.lastY) * 0.003f, -1.5f, 1.5f);
+    if (action == AMOTION_EVENT_ACTION_UP || action == AMOTION_EVENT_ACTION_CANCEL) {
+        app.look.release();
+        return 1;
     }
+    if (action == AMOTION_EVENT_ACTION_DOWN) app.look.press();
+    else if (action == AMOTION_EVENT_ACTION_MOVE && id == app.pointer)
+        app.look.drag((x - app.lastX) * 0.003f, (y - app.lastY) * 0.003f);
     app.pointer = id;
     app.lastX = x;
     app.lastY = y;
@@ -40,6 +51,9 @@ void android_main(android_app* a) {
     a->userData = &app;
     a->onAppCmd = onCommand;
     a->onInputEvent = onInput;
+    lsg::FrameTimer timer;
+    double elapsed = 0;
+    int frames = 0;
     while (!a->destroyRequested) {
         int events = 0;
         android_poll_source* source = nullptr;
@@ -49,7 +63,16 @@ void android_main(android_app* a) {
             if (source) source->process(a, source);
             continue;
         }
-        if (app.visible) app.renderer.draw(app.yaw, app.pitch);
+        if (!app.visible || !app.renderer.ready()) continue;
+        const double dt = timer.tick();
+        app.look.update(static_cast<float>(dt));
+        app.renderer.draw(app.look.yaw, app.look.pitch);
+        elapsed += dt;
+        if (++frames, elapsed >= 2.0) {
+            LSG_INFO("fps %.1f", frames / elapsed);
+            elapsed = 0;
+            frames = 0;
+        }
     }
     app.renderer.shutdown();
 }
