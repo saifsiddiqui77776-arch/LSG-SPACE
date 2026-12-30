@@ -14,6 +14,11 @@ flat in vec4 rotation;
 #endif
 layout(location=0) out vec4 pixel;
 
+vec3 skyLight(vec3 direction) {
+    float disk = exp2(-18.0*direction.y*direction.y);
+    return vec3(0.018,0.023,0.049) + disk*vec3(0.052,0.078,0.135);
+}
+
 // Synthetic reference spheres. Ray intersection keeps the horizon correct
 // when the camera is close enough for the center to leave the screen.
 vec4 beacon() {
@@ -78,7 +83,8 @@ vec4 control() {
 }
 
 void main() {
-    if (style.x == 0.0) {
+    if (style.x < 0.0) pixel = vec4(skyLight(normalize(tint)),1.0);
+    else if (style.x == 0.0) {
         float coverage = 1.0 - smoothstep(0.3, 1.0, length(offset));
         pixel = vec4(tint * coverage, 0.0);
     } else if (style.x < 3.0) pixel = beacon();

@@ -35,6 +35,7 @@ void main() {
         vec2 point = rect.xy + offset * rect.zw;
         vec2 ndc = 2.0 * point * params.xy - 1.0;
         tint = vec3(ndc * vec2(0.5,-0.5) / params.xy, -style.y);
+        if (style.x < 0.0) tint = mat3(mvp) * tint;
 #ifndef LSG_VULKAN
         ndc.y = -ndc.y;
 #endif

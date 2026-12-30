@@ -2,6 +2,7 @@
 #include <cstdint>
 #include "Mathematics/Mat4.h"
 #include "Scene/Frame.h"
+#include "Universe/Sky.h"
 
 namespace lsg {
 enum class Api { Vulkan, GLES };
@@ -36,11 +37,28 @@ inline StarView starView(Api api, uint32_t width, uint32_t height, const CameraP
 template<class Draw>
 void drawScene(Api api, uint32_t width, uint32_t height, const Frame& frame, Draw draw) {
     auto view = starView(api,width,height,frame.camera);
-    if (frame.showSky) draw(view);
     const Layout layout{float(width),float(height)};
     const auto center = [&](int i) { return frame.camera.toView(frame.beacons[i].target.center); };
     const int first = center(0).length() > center(1).length() ? 0 : 1;
     const double focal = height / (2*std::tan(frame.camera.fov/2));
+    if (frame.showSky) {
+        StarView skyView = view;
+        skyView.kind = -1;
+        skyView.state = float(focal);
+        skyView.rect = {width*0.5f,height*0.5f,width*0.5f,height*0.5f};
+        // Map the screen ray back to sky coordinates, ignoring translation.
+        const auto& q = frame.camera.orientation;
+        int column = 0;
+        for (Vec3d axis : {Vec3d{1,0,0},Vec3d{0,1,0},Vec3d{0,0,1}}) {
+            const auto v = sky::fromWorld(q.rotate(axis));
+            skyView.mvp.m[column] = float(v.x);
+            skyView.mvp.m[column+1] = float(v.y);
+            skyView.mvp.m[column+2] = float(v.z);
+            column += 4;
+        }
+        draw(skyView);
+        draw(view);
+    }
     for (int i : {first, 1-first}) {
         const auto& light = frame.beacons[i];
         const auto v = center(i);
