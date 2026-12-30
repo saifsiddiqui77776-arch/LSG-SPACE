@@ -1,0 +1,158 @@
+#include "Graphics/GlesBackend.h"
+#include "Core/Log.h"
+#include <cstddef>
+
+namespace lsg {
+namespace {
+const char* vertex =
+#include "vert.gl.inc"
+;
+const char* fragment =
+#include "frag.gl.inc"
+;
+
+void eglCheck(bool ok, const char* operation) {
+    if (ok) return;
+    LSG_ERROR("%s failed: EGL 0x%x", operation, eglGetError());
+    throw GraphicsError{};
+}
+
+void glCheck(const char* operation) {
+    const GLenum error = glGetError();
+    if (error == GL_NO_ERROR) return;
+    LSG_ERROR("%s failed: GL 0x%x", operation, error);
+    throw GraphicsError{};
+}
+
+void addShader(GLuint program, GLenum stage, const char* version, const char* source) {
+    const GLuint shader = glCreateShader(stage);
+    const char* parts[] = {version, source};
+    glShaderSource(shader, 2, parts, nullptr);
+    glCompileShader(shader);
+    GLint compiled = 0;
+    glGetShaderiv(shader, GL_COMPILE_STATUS, &compiled);
+    if (!compiled) {
+        char log[1024]{};
+        glGetShaderInfoLog(shader, sizeof log, nullptr, log);
+        LSG_ERROR("GL shader %x: %s", stage, log);
+        glDeleteShader(shader);
+        throw GraphicsError{};
+    }
+    glAttachShader(program, shader);
+    glDeleteShader(shader);
+}
+}
+
+std::unique_ptr<Backend> makeGles() { return std::make_unique<GlesBackend>(); }
+
+void GlesBackend::attach(ANativeWindow* window, std::span<const Star> data) {
+    open(window, 0, 0, data);
+}
+
+void GlesBackend::attachOffscreen(int width, int height, std::span<const Star> data) {
+    open(nullptr, width, height, data);
+}
+
+void GlesBackend::open(ANativeWindow* window, int width, int height, std::span<const Star> data) {
+    offscreen_ = !window;
+    if (context_ == EGL_NO_CONTEXT) {
+        display_ = eglGetDisplay(EGL_DEFAULT_DISPLAY);
+        eglCheck(eglInitialize(display_, nullptr, nullptr), "initialize display");
+        const EGLint attributes[] = {EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT, EGL_SURFACE_TYPE,
+            window ? EGL_WINDOW_BIT : EGL_PBUFFER_BIT, EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8,
+            EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8, EGL_NONE};
+        EGLint count = 0;
+        eglCheck(eglChooseConfig(display_, attributes, &config_, 1, &count) && count, "choose config");
+        const EGLint preferred[] = {EGL_CONTEXT_MAJOR_VERSION, 3, EGL_CONTEXT_MINOR_VERSION, 2, EGL_NONE};
+        context_ = eglCreateContext(display_, config_, EGL_NO_CONTEXT, preferred);
+        if (context_ == EGL_NO_CONTEXT) {
+            eglGetError();
+            const EGLint compatible[] = {EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE};
+            context_ = eglCreateContext(display_, config_, EGL_NO_CONTEXT, compatible);
+        }
+        eglCheck(context_ != EGL_NO_CONTEXT, "create ES context");
+    }
+    const EGLint size[] = {EGL_WIDTH, width, EGL_HEIGHT, height, EGL_NONE};
+    surface_ = window ? eglCreateWindowSurface(display_, config_, reinterpret_cast<EGLNativeWindowType>(window), nullptr)
+                      : eglCreatePbufferSurface(display_, config_, size);
+    eglCheck(surface_ != EGL_NO_SURFACE, "create EGL surface");
+    eglCheck(eglMakeCurrent(display_, surface_, surface_, context_), "bind ES context");
+    if (!program_) upload(data);
+    resize();
+}
+
+void GlesBackend::upload(std::span<const Star> data) {
+    GLint major = 0, minor = 0, limit = 0;
+    glGetIntegerv(GL_MAJOR_VERSION, &major);
+    glGetIntegerv(GL_MINOR_VERSION, &minor);
+    glGetIntegerv(GL_MAX_TEXTURE_SIZE, &limit);
+    LSG_INFO("OpenGL ES %d.%d: %s, max texture %d", major, minor, glGetString(GL_RENDERER), limit);
+    if (major < 3) throw GraphicsError{};
+    const char* version = major > 3 || minor >= 2 ? "#version 320 es\n" : "#version 300 es\n";
+    program_ = glCreateProgram();
+    addShader(program_, GL_VERTEX_SHADER, version, vertex);
+    addShader(program_, GL_FRAGMENT_SHADER, version, fragment);
+    glLinkProgram(program_);
+    GLint linked = 0;
+    glGetProgramiv(program_, GL_LINK_STATUS, &linked);
+    if (!linked) {
+        char log[1024]{};
+        glGetProgramInfoLog(program_, sizeof log, nullptr, log);
+        LSG_ERROR("GL program link: %s", log);
+        throw GraphicsError{};
+    }
+    mvp_ = glGetUniformLocation(program_, "mvp");
+    inverseExtent_ = glGetUniformLocation(program_, "inverseExtent");
+    if (mvp_ < 0 || inverseExtent_ < 0) throw GraphicsError{};
+    glGenVertexArrays(1, &vao_);
+    glBindVertexArray(vao_);
+    glGenBuffers(1, &vbo_);
+    glBindBuffer(GL_ARRAY_BUFFER, vbo_);
+    glBufferData(GL_ARRAY_BUFFER, data.size_bytes(), data.data(), GL_STATIC_DRAW);
+    const size_t offsets[] = {offsetof(Star, x), offsetof(Star, r), offsetof(Star, size)};
+    for (GLuint i = 0; i < 3; ++i) {
+        glEnableVertexAttribArray(i);
+        glVertexAttribPointer(i, i == 2 ? 1 : 3, GL_FLOAT, GL_FALSE, sizeof(Star),
+                              reinterpret_cast<const void*>(offsets[i]));
+        glVertexAttribDivisor(i, 1);
+    }
+    count_ = static_cast<GLsizei>(data.size());
+    glCheck("GL star upload");
+}
+
+void GlesBackend::resize() {
+    eglCheck(eglQuerySurface(display_, surface_, EGL_WIDTH, &width_), "surface width");
+    eglCheck(eglQuerySurface(display_, surface_, EGL_HEIGHT, &height_), "surface height");
+}
+
+void GlesBackend::draw(float yaw, float pitch) {
+    if (width_ < 1 || height_ < 1) return;
+    const auto view = starView(Api::GLES, width_, height_, yaw, pitch);
+    glViewport(0, 0, width_, height_);
+    glClearColor(7.f / 255, 9.f / 255, 16.f / 255, 1);
+    glClear(GL_COLOR_BUFFER_BIT);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_ONE, GL_ONE);
+    glUseProgram(program_);
+    glUniformMatrix4fv(mvp_, 1, GL_FALSE, view.mvp.m.data());
+    glUniform2f(inverseExtent_, view.invWidth, view.invHeight);
+    glBindVertexArray(vao_);
+    glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, count_);
+    glCheck("GL star draw");
+    if (!offscreen_) eglCheck(eglSwapBuffers(display_, surface_), "present ES frame");
+}
+
+void GlesBackend::detach() {
+    if (surface_ == EGL_NO_SURFACE) return;
+    eglMakeCurrent(display_, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+    eglDestroySurface(display_, surface_);
+    surface_ = EGL_NO_SURFACE;
+}
+
+GlesBackend::~GlesBackend() {
+    detach();
+    // The context exclusively owns this program, VAO and buffer.
+    if (context_ != EGL_NO_CONTEXT) eglDestroyContext(display_, context_);
+    if (display_ != EGL_NO_DISPLAY) eglTerminate(display_);
+}
+} // namespace lsg

@@ -1,0 +1,6 @@
+file(READ "${file}.spv" bytes HEX)
+if(NOT bytes MATCHES "^03022307")
+  message(FATAL_ERROR "Invalid SPIR-V in ${file}.spv")
+endif()
+string(REGEX REPLACE "(..)(..)(..)(..)" "0x\\4\\3\\2\\1u,\n" words "${bytes}")
+file(WRITE "${file}.vk.inc" "${words}")
