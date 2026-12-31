@@ -106,7 +106,9 @@ void GlesBackend::upload(std::span<const Star> data) {
     rect_ = glGetUniformLocation(program_, "rect");
     sphere_ = glGetUniformLocation(program_, "sphere");
     spin_ = glGetUniformLocation(program_, "spin");
-    if (mvp_ < 0 || params_ < 0 || rect_ < 0 || sphere_ < 0 || spin_ < 0) throw GraphicsError{};
+    directExposure_ = glGetUniformLocation(program_, "directExposure");
+    if (mvp_ < 0 || params_ < 0 || rect_ < 0 || sphere_ < 0 || spin_ < 0 || directExposure_ < 0)
+        throw GraphicsError{};
     glGenVertexArrays(1, &vao_);
     glBindVertexArray(vao_);
     glGenBuffers(1, &vbo_);
@@ -123,34 +125,71 @@ void GlesBackend::upload(std::span<const Star> data) {
     glCheck("GL star upload");
 }
 
+void GlesBackend::releaseTarget() {
+    glDeleteFramebuffers(1,&framebuffer_);
+    glDeleteTextures(1,&color_);
+    framebuffer_ = color_ = 0;
+}
+
 void GlesBackend::resize() {
+    const auto oldWidth = width_, oldHeight = height_;
     eglCheck(eglQuerySurface(display_, surface_, EGL_WIDTH, &width_), "surface width");
     eglCheck(eglQuerySurface(display_, surface_, EGL_HEIGHT, &height_), "surface height");
+    if (oldWidth == width_ && oldHeight == height_) return;
+    releaseTarget();
+    if (!allowHdr_ || !drawable()) return;
+    glGenTextures(1,&color_);
+    glBindTexture(GL_TEXTURE_2D,color_);
+    glTexStorage2D(GL_TEXTURE_2D,1,GL_RGBA16F,width_,height_);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+    glBindTexture(GL_TEXTURE_2D,0);
+    glGenFramebuffers(1,&framebuffer_);
+    glBindFramebuffer(GL_FRAMEBUFFER,framebuffer_);
+    glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,color_,0);
+    const auto status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+    glBindFramebuffer(GL_FRAMEBUFFER,0);
+    const auto error = glGetError();
+    if (error != GL_NO_ERROR || status != GL_FRAMEBUFFER_COMPLETE) {
+        LSG_INFO("ES HDR unavailable (0x%x, 0x%x), mapping layers directly",status,error);
+        releaseTarget();
+    }
 }
 
 void GlesBackend::draw(const Frame& frame) {
     if (width_ < 1 || height_ < 1) return;
     glViewport(0, 0, width_, height_);
-    glClearColor(7.f / 255, 9.f / 255, 16.f / 255, 1);
+    glBindFramebuffer(GL_FRAMEBUFFER,framebuffer_);
+    glClearColor(0,0,0,1);
     glClear(GL_COLOR_BUFFER_BIT);
     glEnable(GL_BLEND);
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     glUseProgram(program_);
     glBindVertexArray(vao_);
-    drawScene(Api::GLES, width_, height_, frame, [&](const StarView& view) {
+    glUniform1f(directExposure_,hdrActive() ? 0.f : frame.safeExposure());
+    auto drawQuad = [&](const StarView& view) {
         glUniformMatrix4fv(mvp_, 1, GL_FALSE, view.mvp.m.data());
         glUniform4f(params_, view.invWidth, view.invHeight, view.kind, view.state);
         glUniform4fv(rect_, 1, view.rect.data());
         glUniform4fv(sphere_, 1, view.sphere.data());
         glUniform4fv(spin_, 1, view.spin.data());
         glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, view.kind == 0 ? count_ : 1);
-    });
+    };
+    drawScene(Api::GLES,width_,height_,frame,drawQuad);
+    if (hdrActive()) {
+        glBindFramebuffer(GL_FRAMEBUFFER,0);
+        glBindTexture(GL_TEXTURE_2D,color_);
+    }
+    drawDisplay(width_,height_,frame,hdrActive(),drawQuad);
+    glBindTexture(GL_TEXTURE_2D,0);
     glCheck("GL star draw");
     if (!offscreen_) eglCheck(eglSwapBuffers(display_, surface_), "present ES frame");
 }
 
 void GlesBackend::detach() {
     if (surface_ == EGL_NO_SURFACE) return;
+    if (eglGetCurrentContext() == context_) releaseTarget();
+    width_ = height_ = 0;
     eglMakeCurrent(display_, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
     eglDestroySurface(display_, surface_);
     surface_ = EGL_NO_SURFACE;

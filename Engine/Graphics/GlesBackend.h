@@ -6,7 +6,8 @@
 namespace lsg {
 class GlesBackend final : public Backend {
 public:
-    GlesBackend() = default;
+    explicit GlesBackend(bool allowHdr = true) : allowHdr_(allowHdr) {}
+    bool hdrActive() const { return framebuffer_ != 0; }
     GlesBackend(const GlesBackend&) = delete;
     GlesBackend& operator=(const GlesBackend&) = delete;
     ~GlesBackend() override;
@@ -19,14 +20,18 @@ public:
 private:
     void open(ANativeWindow* window, int width, int height, std::span<const Star> data);
     void upload(std::span<const Star> data);
+    void releaseTarget();
     EGLDisplay display_ = EGL_NO_DISPLAY;
     EGLContext context_ = EGL_NO_CONTEXT;
     EGLSurface surface_ = EGL_NO_SURFACE;
     EGLConfig config_{};
     EGLint width_{}, height_{};
     GLuint program_{}, vao_{}, vbo_{};
+    GLuint framebuffer_{}, color_{};
+    GLint directExposure_{};
     GLint mvp_{}, params_{}, rect_{}, sphere_{}, spin_{};
     GLsizei count_{};
     bool offscreen_{};
+    bool allowHdr_;
 };
 } // namespace lsg

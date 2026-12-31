@@ -11,8 +11,74 @@ in vec2 offset;
 flat in vec2 style;
 flat in vec4 body;
 flat in vec4 rotation;
+uniform highp sampler2D sceneColor;
+uniform float directExposure;
 #endif
 layout(location=0) out vec4 pixel;
+#ifdef LSG_DISPLAY
+layout(input_attachment_index=0,set=0,binding=0) uniform subpassInput sceneColor;
+#endif
+
+// Exposure, channel-wise Reinhard compression and a gamma-2 display approximation.
+vec3 displayColor(vec3 radiance, float exposure) {
+    vec3 x = clamp(radiance,0.0,65504.0)*exposure;
+    return sqrt(x/(1.0+x));
+}
+
+// Smooth value noise. Hash four lattice corners in parallel. Keep inputs in
+// world directions so the sky has no longitude seam and never scrolls on pan.
+float cloud(vec2 p) {
+    vec2 cell = floor(p);
+    vec2 t = fract(p);
+    t = t*t*(3.0-2.0*t);
+    vec4 a = vec4(cell.xy, cell.xy+1.0);
+    vec4 h = fract(a.xzxz*0.1031 + a.yyww*0.13787);
+    h *= h+31.32;
+    h = fract(h*(h+7.11));
+    return mix(mix(h.x,h.y,t.x),mix(h.z,h.w,t.x),t.y);
+}
+
+vec3 skyLight(vec3 d) {
+    vec2 p = vec2(d.x+0.37*d.z,d.y-0.21*d.z);
+    float wide = cloud(4.3*p+2.8);
+    float disk = exp2(-16.0*d.y*d.y);
+    vec3 base = vec3(0.013,0.018,0.039) + vec3(0.014,0.020,0.043)*wide;
+    if (disk < 0.001) return base;
+    vec2 q = vec2(d.x-0.63*d.z,d.y+0.15*d.z);
+    float wisps = cloud(q*12.0 + wide);
+    float folds = cloud(p*27.0 + wisps*1.6);
+    float fine = cloud(q*64.0 + folds) + 0.5*cloud(p*161.0);
+    float density = 0.34*wide + 0.31*wisps + 0.23*folds + 0.12*fine;
+    float y = d.y + (density-0.53)*0.21;
+    float lane = y + (folds-0.5)*0.056 + (fine-0.75)*0.023;
+    float dust = exp2(-720.0*lane*lane)*smoothstep(0.28,0.68,density);
+    float core = exp2(-10.0*(1.0-dot(d,vec3(0.43,0.0,-0.90283))));
+    float spine = exp2(-125.0*y*y);
+    vec3 light = mix(vec3(0.11,0.18,0.31),vec3(0.52,0.34,0.23),core);
+    vec3 gas = mix(vec3(0.10,0.22,0.38),vec3(0.43,0.11,0.24),smoothstep(0.33,0.74,wide));
+    vec3 halo = disk*(0.11+0.44*density)*light;
+    vec3 clouds = gas*disk*smoothstep(0.49,0.84,density)*0.49;
+    return base + (halo + clouds + light*spine*density*density*1.7)*(1.0-0.86*dust);
+}
+
+// Projected stellar photosphere. Evaluate texture in object space so that
+// spots and granules remain attached to the surface through an orbit.
+vec3 photosphere(vec3 n, float facing) {
+    vec2 p = n.xy + n.z*vec2(0.41,-0.65);
+    vec2 q = n.yz + n.x*vec2(-0.53,0.57);
+    float cells = cloud(p*13.0)*0.6 + cloud(q*24.0)*0.4;
+    float granules = cloud(q*86.0+cells*3.0) + cloud(p*152.0)*0.5;
+    float spots = smoothstep(0.72,0.88,cells+0.04*granules);
+    float energy = (0.54+0.46*facing)*(0.38+0.60*cells+0.43*granules)*(1.0-0.91*spots);
+    return mix(vec3(1.22,0.16,0.012),vec3(5.5,1.35,0.14),energy)*energy;
+}
+
+vec3 pointLight() {
+    float r2 = dot(offset,offset);
+    float core = exp2(-4.6*r2);
+    float glow = 0.024*exp2(-0.92*r2) + 0.0025*exp2(-0.21*r2);
+    return tint*(core + style.y*glow*(1.0-smoothstep(16.0,25.0,r2)));
+}
 
 // Synthetic reference spheres. Ray intersection keeps the horizon correct
 // when the camera is close enough for the center to leave the screen.
@@ -27,12 +93,20 @@ vec4 beacon() {
         float distanceScale = smoothstep(1.0,3.0,length(body.xyz));
         float decay = mix(92.0,5.0,distanceScale);
         float glow = 0.45*exp(-decay*(d-1.0)) * (1.0-smoothstep(1.6,2.3,d));
+        if (style.x == 1.0) {
+            vec3 n = closest/d;
+            n += 2.0*cross(rotation.xyz,cross(rotation.xyz,n)+rotation.w*n);
+            vec2 p = n.xy+n.z*vec2(0.38,0.83);
+            float rays = cloud(p*17.0) + 0.5*cloud(p*51.0);
+            glow *= (1.0+1.5*rays);
+        }
         float ring = body.w * (1.0-smoothstep(0.015,0.045,abs(d-1.35)));
-        return vec4(hue*glow + vec3(0.54,0.86,1.0)*ring*distanceScale,0.0);
+        return vec4(2.0*hue*hue*glow*glow + vec3(0.42,1.8,4.0)*ring*distanceScale,0.0);
     }
     float facing = sqrt(max(0.0,1.0-d*d));
     vec3 n = closest-ray*facing;
     vec3 local = n+2.0*cross(rotation.xyz,cross(rotation.xyz,n)+rotation.w*n);
+    if (style.x == 1.0) return vec4(photosphere(local,facing),1.0);
     // A graticule gives the eye a fixed reference during orbit and surface travel.
     vec2 uv = vec2(atan(local.z,local.x),asin(clamp(local.y,-1.0,1.0)))*3.81972;
     vec2 lines = smoothstep(vec2(0.46),vec2(0.5),abs(fract(uv+0.5)-0.5));
@@ -40,7 +114,7 @@ vec4 beacon() {
     float rim = pow(1.0-facing,3.0);
     float key = max(0.0,dot(local,vec3(-0.57,0.72,0.39)));
     vec3 color = hue*(0.19+0.68*key+0.9*rim+0.24*grid)+vec3(0.04,0.05,0.09)+0.28*rim;
-    return vec4(color,1.0);
+    return vec4(color*color*1.7,1.0);
 }
 
 float ink(float distanceToLine) { return 1.0-smoothstep(0.032,0.061,distanceToLine); }
@@ -78,9 +152,26 @@ vec4 control() {
 }
 
 void main() {
-    if (style.x == 0.0) {
-        float coverage = 1.0 - smoothstep(0.3, 1.0, length(offset));
-        pixel = vec4(tint * coverage, 0.0);
-    } else if (style.x < 3.0) pixel = beacon();
+#ifdef LSG_DISPLAY
+    if (style.x == 8.0) pixel = vec4(displayColor(subpassLoad(sceneColor).rgb,style.y),1.0);
     else pixel = control();
+#else
+#ifndef LSG_VULKAN
+    if (style.x == 8.0) {
+        vec3 hdr = texelFetch(sceneColor,ivec2(gl_FragCoord.xy),0).rgb;
+        pixel = vec4(displayColor(hdr,style.y),1.0);
+        return;
+    }
+    if (style.x >= 3.0) { pixel = control(); return; }
+#endif
+    if (style.x < 0.0) {
+        vec3 sky = skyLight(normalize(tint));
+        pixel = vec4(sky*sky,1.0);
+    }
+    else if (style.x == 0.0) pixel = vec4(pointLight(), 0.0);
+    else pixel = beacon();
+#ifndef LSG_VULKAN
+    if (directExposure > 0.0) pixel.rgb = displayColor(pixel.rgb,directExposure);
+#endif
+#endif
 }

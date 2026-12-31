@@ -10,6 +10,10 @@ constexpr uint32_t vertex[] = {
 constexpr uint32_t fragment[] = {
 #include "frag.vk.inc"
 };
+constexpr uint32_t resolve[] = {
+#include "display.vk.inc"
+};
+constexpr VkFormat hdrFormat = VK_FORMAT_R16G16B16A16_SFLOAT;
 
 struct Shader {
     VkDevice device;
@@ -44,40 +48,119 @@ void VulkanStars::init(std::span<const Star> stars, VkFormat format, VkImageLayo
     std::memcpy(data, stars.data(), stars.size_bytes());
     vkUnmapMemory(device, memory_);
 
-    VkAttachmentDescription color{};
-    color.format = format;
-    color.samples = VK_SAMPLE_COUNT_1_BIT;
-    color.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-    color.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-    color.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-    color.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-    color.finalLayout = finalLayout;
-    VkAttachmentReference reference{0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
-    VkSubpassDescription subpass{};
-    subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
-    subpass.colorAttachmentCount = 1;
-    subpass.pColorAttachments = &reference;
-    VkSubpassDependency dep{};
-    dep.srcSubpass = VK_SUBPASS_EXTERNAL;
-    dep.srcStageMask = dep.dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-    dep.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_COLOR_ATTACHMENT_READ_BIT;
+    VkFormatProperties props{};
+    vkGetPhysicalDeviceFormatProperties(vk_.gpu,hdrFormat,&props);
+    if (!(props.optimalTilingFeatures & VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT)) {
+        LSG_ERROR("Vulkan RGBA16F blending unavailable");
+        throw GraphicsError{};
+    }
+    VkAttachmentDescription colors[2]{};
+    VkAttachmentReference outputs[2]{};
+    VkSubpassDescription subpasses[2]{};
+    for (uint32_t i=0; i<2; ++i) {
+        colors[i].format = i ? format : hdrFormat;
+        colors[i].samples = VK_SAMPLE_COUNT_1_BIT;
+        colors[i].loadOp = i ? VK_ATTACHMENT_LOAD_OP_DONT_CARE : VK_ATTACHMENT_LOAD_OP_CLEAR;
+        colors[i].storeOp = i ? VK_ATTACHMENT_STORE_OP_STORE : VK_ATTACHMENT_STORE_OP_DONT_CARE;
+        colors[i].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+        colors[i].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+        colors[i].finalLayout = i ? finalLayout : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        outputs[i] = {i,VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
+        subpasses[i].pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
+        subpasses[i].colorAttachmentCount = 1;
+        subpasses[i].pColorAttachments = &outputs[i];
+    }
+    VkAttachmentReference input{0,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+    subpasses[1].inputAttachmentCount = 1;
+    subpasses[1].pInputAttachments = &input;
+    constexpr auto outputStage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+    constexpr auto colorAccess = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_COLOR_ATTACHMENT_READ_BIT;
+    VkSubpassDependency dependencies[]{
+        {VK_SUBPASS_EXTERNAL,0,outputStage,outputStage,0,colorAccess,0},
+        {VK_SUBPASS_EXTERNAL,1,outputStage,outputStage,0,colorAccess,0},
+        {0,1,outputStage,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+         VK_ACCESS_INPUT_ATTACHMENT_READ_BIT,VK_DEPENDENCY_BY_REGION_BIT}
+    };
     VkRenderPassCreateInfo rp{VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO};
-    rp.attachmentCount = rp.subpassCount = rp.dependencyCount = 1;
-    rp.pAttachments = &color;
-    rp.pSubpasses = &subpass;
-    rp.pDependencies = &dep;
+    rp.attachmentCount = rp.subpassCount = 2;
+    rp.dependencyCount = 3;
+    rp.pAttachments = colors;
+    rp.pSubpasses = subpasses;
+    rp.pDependencies = dependencies;
     vkCheck(vkCreateRenderPass(device, &rp, nullptr, &pass), "star render pass");
-    makePipeline();
+    VkDescriptorSetLayoutBinding binding{0,VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT,1,VK_SHADER_STAGE_FRAGMENT_BIT,nullptr};
+    VkDescriptorSetLayoutCreateInfo set{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+    set.bindingCount = 1;
+    set.pBindings = &binding;
+    vkCheck(vkCreateDescriptorSetLayout(device,&set,nullptr,&inputLayout_),"HDR input layout");
+    VkDescriptorPoolSize size{VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT,1};
+    VkDescriptorPoolCreateInfo pool{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
+    pool.poolSizeCount = pool.maxSets = 1;
+    pool.pPoolSizes = &size;
+    vkCheck(vkCreateDescriptorPool(device,&pool,nullptr,&pool_),"HDR pool");
+    VkDescriptorSetAllocateInfo sets{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+    sets.descriptorPool = pool_;
+    sets.descriptorSetCount = 1;
+    sets.pSetLayouts = &inputLayout_;
+    vkCheck(vkAllocateDescriptorSets(device,&sets,&input_),"HDR input");
+    makePipeline(false);
+    makePipeline(true);
 }
 
-void VulkanStars::makePipeline() {
+void VulkanStars::prepareTarget(VkExtent2D extent) {
+    const auto device = vk_.device;
+    VkImageCreateInfo image{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+    image.imageType = VK_IMAGE_TYPE_2D;
+    image.format = hdrFormat;
+    image.extent = {extent.width,extent.height,1};
+    image.mipLevels = image.arrayLayers = 1;
+    image.samples = VK_SAMPLE_COUNT_1_BIT;
+    image.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT |
+                  VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT;
+    vkCheck(vkCreateImage(device,&image,nullptr,&hdr_),"HDR target");
+    VkMemoryRequirements req{};
+    vkGetImageMemoryRequirements(device,hdr_,&req);
+    VkMemoryAllocateInfo alloc{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+    alloc.allocationSize = req.size;
+    alloc.memoryTypeIndex = vk_.memoryType(req.memoryTypeBits,VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+    vkCheck(vkAllocateMemory(device,&alloc,nullptr,&hdrMemory_),"HDR memory");
+    vkCheck(vkBindImageMemory(device,hdr_,hdrMemory_,0),"bind HDR memory");
+    VkImageViewCreateInfo view{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+    view.image = hdr_;
+    view.viewType = VK_IMAGE_VIEW_TYPE_2D;
+    view.format = hdrFormat;
+    view.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};
+    vkCheck(vkCreateImageView(device,&view,nullptr,&hdrView),"HDR view");
+    VkDescriptorImageInfo info{VK_NULL_HANDLE,hdrView,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+    VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+    write.dstSet = input_;
+    write.descriptorCount = 1;
+    write.descriptorType = VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT;
+    write.pImageInfo = &info;
+    vkUpdateDescriptorSets(device,1,&write,0,nullptr);
+}
+
+void VulkanStars::releaseTarget() {
+    vkDestroyImageView(vk_.device,hdrView,nullptr);
+    vkDestroyImage(vk_.device,hdr_,nullptr);
+    vkFreeMemory(vk_.device,hdrMemory_,nullptr);
+    hdrView = VK_NULL_HANDLE;
+    hdr_ = VK_NULL_HANDLE;
+    hdrMemory_ = VK_NULL_HANDLE;
+}
+
+void VulkanStars::makePipeline(bool display) {
     const auto device = vk_.device;
     VkPushConstantRange camera{VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(StarView)};
     VkPipelineLayoutCreateInfo layout{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
     layout.pushConstantRangeCount = 1;
     layout.pPushConstantRanges = &camera;
-    vkCheck(vkCreatePipelineLayout(device, &layout, nullptr, &layout_), "camera layout");
-    Shader vs(device, vertex), fs(device, fragment);
+    layout.setLayoutCount = display ? 1 : 0;
+    layout.pSetLayouts = &inputLayout_;
+    auto& pipelineLayout = display ? displayLayout_ : layout_;
+    auto& pipeline = display ? displayPipeline_ : pipeline_;
+    vkCheck(vkCreatePipelineLayout(device, &layout, nullptr, &pipelineLayout), "camera layout");
+    Shader vs(device, vertex), fs(device,display ? std::span<const uint32_t>(resolve) : std::span<const uint32_t>(fragment));
     VkPipelineShaderStageCreateInfo stages[2]{};
     for (int i = 0; i < 2; ++i) {
         stages[i].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
@@ -126,15 +209,16 @@ void VulkanStars::makePipeline() {
     info.pRasterizationState = &raster;
     info.pMultisampleState = &samples;
     info.pColorBlendState = &blend;
-    info.layout = layout_;
+    info.layout = pipelineLayout;
+    info.subpass = display ? 1 : 0;
     info.renderPass = pass;
-    vkCheck(vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &info, nullptr, &pipeline_), "star pipeline");
+    vkCheck(vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &info, nullptr, &pipeline), "star pipeline");
 }
 
 void VulkanStars::record(VkCommandBuffer cmd, VkFramebuffer target, VkExtent2D extent,
                          const Frame& frame) const {
     VkClearValue clear{};
-    clear.color = {{7.f / 255, 9.f / 255, 16.f / 255, 1}};
+    clear.color = {{0,0,0,1}};
     VkRenderPassBeginInfo begin{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
     begin.renderPass = pass;
     begin.framebuffer = target;
@@ -148,15 +232,27 @@ void VulkanStars::record(VkCommandBuffer cmd, VkFramebuffer target, VkExtent2D e
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
     const VkDeviceSize offset = 0;
     vkCmdBindVertexBuffers(cmd, 0, 1, &buffer_, &offset);
-    drawScene(Api::Vulkan, extent.width, extent.height, frame, [&](const StarView& view) {
-        vkCmdPushConstants(cmd, layout_, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(view), &view);
+    auto layout = layout_;
+    auto drawQuad = [&](const StarView& view) {
+        vkCmdPushConstants(cmd, layout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(view), &view);
         vkCmdDraw(cmd, 4, view.kind == 0 ? count_ : 1, 0, 0);
-    });
+    };
+    drawScene(Api::Vulkan,extent.width,extent.height,frame,drawQuad);
+    vkCmdNextSubpass(cmd,VK_SUBPASS_CONTENTS_INLINE);
+    layout = displayLayout_;
+    vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,displayPipeline_);
+    vkCmdBindDescriptorSets(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,layout,0,1,&input_,0,nullptr);
+    drawDisplay(extent.width,extent.height,frame,true,drawQuad);
     vkCmdEndRenderPass(cmd);
 }
 
 VulkanStars::~VulkanStars() {
     const auto d = vk_.device;
+    releaseTarget();
+    vkDestroyPipeline(d,displayPipeline_,nullptr);
+    vkDestroyPipelineLayout(d,displayLayout_,nullptr);
+    vkDestroyDescriptorPool(d,pool_,nullptr);
+    vkDestroyDescriptorSetLayout(d,inputLayout_,nullptr);
     vkDestroyPipeline(d, pipeline_, nullptr);
     vkDestroyPipelineLayout(d, layout_, nullptr);
     vkDestroyRenderPass(d, pass, nullptr);
@@ -164,7 +260,7 @@ VulkanStars::~VulkanStars() {
     vkFreeMemory(d, memory_, nullptr);
 }
 
-void VulkanTarget::init(VkDevice device, VkRenderPass pass, VkImage image, VkFormat format, VkExtent2D size) {
+void VulkanTarget::init(VkDevice device, const VulkanStars& stars, VkImage image, VkFormat format, VkExtent2D size) {
     VkImageViewCreateInfo info{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
     info.image = image;
     info.viewType = VK_IMAGE_VIEW_TYPE_2D;
@@ -172,9 +268,10 @@ void VulkanTarget::init(VkDevice device, VkRenderPass pass, VkImage image, VkFor
     info.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
     vkCheck(vkCreateImageView(device, &info, nullptr, &view), "image view");
     VkFramebufferCreateInfo frame{VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};
-    frame.renderPass = pass;
-    frame.attachmentCount = 1;
-    frame.pAttachments = &view;
+    frame.renderPass = stars.pass;
+    VkImageView attachments[]{stars.hdrView,view};
+    frame.attachmentCount = 2;
+    frame.pAttachments = attachments;
     frame.width = size.width;
     frame.height = size.height;
     frame.layers = 1;

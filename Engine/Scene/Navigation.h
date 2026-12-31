@@ -29,7 +29,8 @@ public:
             if (!transform || !scene_.active(id)) continue;
             beacon.target = {transform->position, transform->scale * scene_.find(id)->object.radius};
             beacon.orientation = transform->rotation;
-            if (selected_ == id) tracked = &beacon.target;
+            beacon.selected = selected_ == id;
+            if (beacon.selected && camera.mode() != Camera::Mode::Free) tracked = &beacon.target;
         }
         camera.update(dt, tracked, controls.speed());
         frame_.camera = camera.pose();
@@ -37,8 +38,6 @@ public:
         frame_.showControls = true;
         frame_.hud = controls.hud;
         frame_.hud.mode = camera.mode();
-        for (size_t i = 0; i < lights_.size(); ++i)
-            frame_.beacons[i].selected = camera.mode() != Camera::Mode::Free && selected_ == lights_[i];
     }
 
     const Frame& frame() const { return frame_; }
@@ -48,7 +47,7 @@ public:
         case Controls::Action::Reset:
             controls.cancel(camera);
             camera.reset();
-            selected_ = lights_[1];
+            selected_ = 0;
             break;
         case Controls::Action::Surface:
             camera.surface();
@@ -63,16 +62,23 @@ public:
             const Vec3d ray{controls.tap.x-layout.width/2, layout.height/2-controls.tap.y, -focal};
             const auto dir = ray * (1/ray.length());
             double nearest = INFINITY;
+            ObjectId hit = 0;
             for (size_t i = 0; i < lights_.size(); ++i) {
                 const auto& target = frame_.beacons[i].target;
                 const auto v = pose.toView(target.center);
                 const double depth = v.dot(dir);
                 const double slop = depth * layout.unit * 0.55 / focal;
-                if (depth > 0 && depth < nearest && target.radius > 0 &&
+                if (depth > 0 && depth < nearest && target.radius > 0 && v.length() > target.radius &&
                     v.cross(dir).length() <= std::max(slop, target.radius)) {
                     nearest = depth;
-                    track(i);
+                    hit = lights_[i];
                 }
+            }
+            // A tap changes the highlight only. Never translate the camera
+            // with a moving target unless the user explicitly presses Focus.
+            if (hit) {
+                if (camera.mode() != Camera::Mode::Free) camera.freeFly();
+                selected_ = hit;
             }
             break;
         }
@@ -90,7 +96,7 @@ private:
     ObjectId primary_ = scene_.create(space_, {Kind::Beacon,"Amber",0.52});
     ObjectId pivot_ = scene_.create(primary_);
     std::array<ObjectId,2> lights_{primary_, scene_.create(pivot_, {Kind::Beacon,"Ice",0.23})};
-    ObjectId selected_ = lights_[1];
+    ObjectId selected_ = 0; // No ring; Focus still defaults to the blue target.
     double phase_ = 0;
     Frame frame_;
 };

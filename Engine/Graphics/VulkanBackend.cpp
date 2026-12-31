@@ -12,7 +12,7 @@ VkSurfaceFormatKHR chooseFormat(VulkanDevice& vk) {
     for (auto format : formats) {
         if (format.colorSpace != VK_COLOR_SPACE_SRGB_NONLINEAR_KHR) continue;
         if (format.format == VK_FORMAT_UNDEFINED) format.format = VK_FORMAT_R8G8B8A8_UNORM;
-        // The artistic palette is already display encoded. Avoid a second sRGB conversion.
+        // The tone mapper encodes the output. Avoid a second sRGB conversion.
         if (format.format != VK_FORMAT_R8G8B8A8_UNORM && format.format != VK_FORMAT_B8G8R8A8_UNORM) continue;
         VkFormatProperties props{};
         vkGetPhysicalDeviceFormatProperties(vk.gpu, format.format, &props);
@@ -79,6 +79,7 @@ void VulkanBackend::releaseImages() {
         vkDestroySemaphore(d, frame.rendered, nullptr);
     }
     frames_.clear();
+    if (stars_) stars_->releaseTarget();
     vkDestroyFence(d, finished_, nullptr);
     vkDestroySemaphore(d, acquired_, nullptr);
     vkDestroySwapchainKHR(d, chain_, nullptr);
@@ -131,9 +132,10 @@ void VulkanBackend::rebuild() {
     std::vector<VkImage> images(n);
     vkCheck(vkGetSwapchainImagesKHR(d, chain_, &n, images.data()), "get swapchain images");
     frames_.resize(n);
+    stars_->prepareTarget(extent_);
     VkSemaphoreCreateInfo semaphore{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
     for (uint32_t i = 0; i < n; ++i) {
-        frames_[i].target.init(d, stars_->pass, images[i], format_.format, extent_);
+        frames_[i].target.init(d, *stars_, images[i], format_.format, extent_);
         vkCheck(vkCreateSemaphore(d, &semaphore, nullptr, &frames_[i].rendered), "present semaphore");
     }
     vkCheck(vkCreateSemaphore(d, &semaphore, nullptr, &acquired_), "acquire semaphore");

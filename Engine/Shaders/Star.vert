@@ -28,13 +28,21 @@ void main() {
     rotation = spin;
     if (style.x == 0.0) {
         vec4 clip = mvp * vec4(position, 1.0);
-        clip.xy += offset * diameter * params.xy * clip.w;
+        float peak = max(color.r,max(color.g,color.b));
+        float halo = smoothstep(0.4,6.0,peak);
+        float scale = clamp(1.0/(max(params.x,params.y)*800.0),0.80,1.65);
+        float radius = 1.4+3.6*sqrt(halo);
+        float width = max(1.65,diameter*scale);
+        clip.xy += offset * radius * width * params.xy * clip.w;
+        offset *= radius;
+        style.y = halo;
         gl_Position = clip;
         tint = color;
     } else {
         vec2 point = rect.xy + offset * rect.zw;
         vec2 ndc = 2.0 * point * params.xy - 1.0;
         tint = vec3(ndc * vec2(0.5,-0.5) / params.xy, -style.y);
+        if (style.x < 0.0) tint = mat3(mvp) * tint;
 #ifndef LSG_VULKAN
         ndc.y = -ndc.y;
 #endif

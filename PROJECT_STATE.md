@@ -20,4 +20,13 @@ Phase 3 (Camera and Scene System): done. PR #7. The Android build and nine CI su
 - Local verification: nine host suites plus the Android GPU suite passed on Mali-G57 MC2. Scene, camera and navigation also passed UBSan checks.
 - Phone screenshots show the landscape controls, free view and the centered blue target with its selection ring. Gesture smoothness, surface movement, rotation and resume remain unconfirmed on the installed APK.
 - The two gridded spheres are synthetic navigation references. Free flight has no collision checks; surface clearance applies only to the tracked sphere. No planetary terrain, HDR, full application UI or release signing yet.
-Next: Phase 4 (Space Environment), starting with sky rendering.
+
+Phase 4 (Space Environment): done. [PR #8](https://github.com/saifsiddiqui77776-arch/LSG-SPACE/pull/8). Phone selection retest passed on `78f74d2`.
+- [Rendering design, captured frame and validation](Docs/SpaceEnvironment.md): camera-aligned sky, seeded star field, galactic band and dust, stellar surface and corona, HDR composition and tone mapping to SDR. The blue navigation reference retains its grid.
+- Local `fa1b02c`: ten host suites and one Android GPU suite passed on Mali-G57 MC2. The space suite passed UBSan. Vulkan and ES 3.2 were compared in portrait and landscape; the direct GLES fallback was exercised separately.
+- [Android Build 52877826592](https://github.com/saifsiddiqui77776-arch/LSG-SPACE/actions/runs/52877826592) passed on `78f74d2`: 10/10 host suites, arm64-v8a and armeabi-v7a debug APK.
+- The sky is synthetic and stays at infinity. No planetary terrain, catalog data, volumetric travel, HDR display output or sustained frame-rate measurements. GLES maps layers separately when floating-point rendering is unavailable.
+- Phone screenshots for `14184b9` show the galaxy, stellar surface and both tracking views. The user reported that selecting the blue sphere made the star appear to orbit it. Tapping now highlights without following; use the crosshair to follow. The scripted orbit is unchanged.
+- After the fix: 11/11 local tests and navigation UBSan passed. Both aspect ratios passed a 30-second simulated selection check and GPU comparisons 14 seconds apart. The user confirmed the phone retest passed. Two screenshots show the selected blue sphere on opposite sides of the star with the same background and tracking off. Gesture smoothness, rotation and Home/resume were not separately confirmed.
+
+Next: Phase 5 (Planetary Engine), starting with planet meshes.

@@ -1,4 +1,5 @@
 #include <cstdio>
+#include <string_view>
 #include <vector>
 #include "Graphics/VulkanStars.h"
 #include "Graphics/GlesBackend.h"
@@ -6,7 +7,7 @@
 
 using namespace lsg;
 namespace {
-constexpr uint32_t w = 320, h = 180;
+uint32_t w = 320, h = 180;
 constexpr VkFormat format = VK_FORMAT_R8G8B8A8_UNORM;
 using Pixels = std::vector<unsigned char>;
 
@@ -102,41 +103,102 @@ struct Offscreen {
 }
 
 int main(int argc, char** argv) try {
+    if (argc >= 3) {
+        if (std::string_view(argv[2]) == "portrait") { w = 720; h = 1280; }
+        else if (std::string_view(argv[2]) == "landscape") { w = 1600; h = 720; }
+        else return 1;
+    }
     auto data = makeStarField(20261231u, 6000);
     Offscreen scene;
     scene.init();
     VulkanStars stars(scene.vk);
     stars.init(data, format, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
-    scene.target.init(scene.vk.device, stars.pass, scene.image, format, {w,h});
+    stars.prepareTarget({w,h});
+    scene.target.init(scene.vk.device, stars, scene.image, format, {w,h});
     Navigation nav;
-    std::array<Frame,6> frames{};
+    std::array<Frame,12> frames{};
     frames[1].camera.orientation = Quat::fromAxisAngle({0,1,0}, -0.7);
     frames[2] = nav.frame();
     nav.camera.pan(0.1,0.02);
     nav.camera.zoom(1.7);
     for (int i = 0; i < 60; ++i) nav.update(1./60);
     frames[3] = nav.frame();
-    nav.action(Controls::Action::Focus, {w,h});
+    const Layout layout{float(w),float(h)};
+    nav.action(Controls::Action::Focus, layout);
     for (int i = 0; i < 90; ++i) nav.update(1./60);
     frames[4] = nav.frame();
-    nav.action(Controls::Action::Surface, {w,h});
+    nav.action(Controls::Action::Surface, layout);
     for (int i = 0; i < 120; ++i) nav.update(1./60);
     nav.camera.press();
     nav.camera.turn(0,0.42);
     nav.update(0.02);
     frames[5] = nav.frame();
-    if (argc == 2) {
-        // Optional raw RGBA strip for visual inspection of the navigation states.
+    frames[6].showStars = false;
+    frames[7].exposure = 0.25f;
+    frames[8].exposure = 4.f;
+    frames[9].beacons[0].target = {{0,0,-3},1};
+    Navigation selection;
+    const auto blue = selection.frame().beacons[1].target.center;
+    const double focal = h/(2*std::tan(selection.frame().camera.fov/2));
+    selection.controls.tap = {1,float(w*0.5-focal*blue.x/blue.z),float(h*0.5+focal*blue.y/blue.z)};
+    selection.action(Controls::Action::Pick,layout);
+    selection.update(0);
+    frames[10] = selection.frame();
+    for (int i=0; i<840; ++i) selection.update(1./60);
+    frames[11] = selection.frame();
+    for (int i : {10,11}) {
+        if (!frames[i].beacons[1].selected || frames[i].hud.mode != Camera::Mode::Free) return 1;
+    }
+    if (argc >= 2) {
+        // Optional fourth argument selects the two views 14 seconds apart.
+        const bool selectionStrip = argc == 4 && std::string_view(argv[3]) == "selection";
         auto* file = std::fopen(argv[1], "wb");
         if (!file) return 1;
-        for (size_t i = 2; i < frames.size(); ++i) {
+        for (size_t i = selectionStrip ? 10 : 2; i < (selectionStrip ? 12 : 6); ++i) {
             auto image = scene.render(stars, frames[i]);
             if (std::fwrite(image.data(), 1, image.size(), file) != image.size()) return 1;
         }
         if (std::fclose(file)) return 1;
     }
     auto first = scene.render(stars, frames[0]);
+    // Compare the actual star disc, excluding the moving blue target and halo.
+    const auto sun = frames[10].beacons[0].target.center;
+    const int cx = int(w*0.5-focal*sun.x/sun.z), cy = int(h*0.5+focal*sun.y/sun.z);
+    const int radius = int(0.03*focal);
+    const auto selected = scene.render(stars,frames[10]);
+    const auto later = scene.render(stars,frames[11]);
+    if (selected == later || selected == scene.render(stars,frames[2])) return 1;
+    for (int y=cy-radius; y<=cy+radius; ++y) {
+        for (int x=cx-radius; x<=cx+radius; ++x) {
+            const auto p = 4*(y*w+x);
+            for (int c=0; c<3; ++c) if (selected[p+c] != later[p+c]) return 1;
+        }
+    }
     if (first == scene.render(stars, frames[1]) || first != scene.render(stars, frames[0])) return 1;
+    Frame translated;
+    translated.camera.position = {1e21,-1e21,500};
+    if (first != scene.render(stars,translated)) return 1;
+    Frame overlay;
+    overlay.showSky = false;
+    overlay.showControls = true;
+    auto hud = scene.render(stars,overlay);
+    overlay.exposure = 8;
+    if (hud != scene.render(stars,overlay)) return 1;
+    auto background = scene.render(stars,frames[6]);
+    auto dim = scene.render(stars,frames[7]);
+    auto high = scene.render(stars,frames[8]);
+    int sources = 0, highlights = 0, dust = 0, shadows = 0;
+    for (size_t i=0; i<first.size(); i+=4) {
+        if (dim[i] > first[i] || first[i] > high[i]) return 1;
+        // At exposure 1 Reinhard maps radiance 1 to 180/255. Values above
+        // that must survive blending without clamping until the second pass.
+        highlights += first[i] > 200 && high[i] > first[i];
+        sources += first[i] > background[i]+20;
+        dust += background[i+2] > 45;
+        shadows += background[i+2] < 20;
+    }
+    std::printf("Star pixels %d, HDR highlights %d, bright/dark sky %d/%d\n",sources,highlights,dust,shadows);
+    if (sources < 100 || highlights < 10 || dust < 100 || shadows < 100) return 1;
     int bright = 0;
     for (size_t i = 0; i < first.size(); i += 4) bright += first[i] > 64;
     std::printf("Vulkan bright pixels: %d\n", bright);
@@ -144,7 +206,8 @@ int main(int argc, char** argv) try {
     GlesBackend gl;
     for (int i = 0; i < int(frames.size()); ++i) {
         gl.attachOffscreen(w, h, data);
-        if (!i) std::printf("GLES: %s\n", glGetString(GL_VERSION));
+        if (!i) std::printf("GLES: %s, HDR: %d\n", glGetString(GL_VERSION),gl.hdrActive());
+        if (!gl.hdrActive()) return 1;
         gl.draw(frames[i]);
         Pixels pixels(w*h*4);
         glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
@@ -152,6 +215,10 @@ int main(int argc, char** argv) try {
         const auto expected = scene.render(stars, frames[i]);
         if (i == 2 && expected == first) return 1;
         if (i == 4 && expected[4*(w*(h/2)+w/2)+2] < 65) return 1;
+        if (i == 9) {
+            const auto center = 4*(w*(h/2)+w/2);
+            if (expected[center] < 150 || expected[center] < expected[center+2]+50) return 1;
+        }
         int differences = 0;
         for (uint32_t y = 0; y < h; ++y) {
             for (uint32_t x = 0; x < w; ++x) {
@@ -164,6 +231,18 @@ int main(int argc, char** argv) try {
         if (differences > int(w*h*3 / 100)) return 1;
         gl.detach();
     }
+    GlesBackend direct(false);
+    direct.attachOffscreen(w,h,data);
+    if (direct.hdrActive()) return 1;
+    direct.draw(frames[2]);
+    Pixels fallback(w*h*4);
+    glReadPixels(0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,fallback.data());
+    int visible = 0;
+    for (size_t i=0; i<fallback.size(); i+=4) visible += fallback[i] > 100;
+    if (glGetError()!=GL_NO_ERROR || visible < 100 || visible > int(w*h/2)) return 1;
+    direct.detach();
+    std::printf("GLES direct mapping: %d bright pixels\n",visible);
+    scene.target.destroy(scene.vk.device);
     return windowTest() ? 0 : 1;
 } catch (const GraphicsError&) {
     std::fprintf(stderr, "GPU operation failed, see LSGSpace logs\n");

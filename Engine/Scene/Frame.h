@@ -14,5 +14,11 @@ struct Frame {
     Hud hud{};
     bool showControls = false;
     bool showSky = true;
+    bool showStars = true;
+    float exposure = 1;
+
+    float safeExposure() const {
+        return std::isfinite(exposure) ? std::clamp(exposure,0.0625f,16.f) : 1.f;
+    }
 };
 } // namespace lsg
