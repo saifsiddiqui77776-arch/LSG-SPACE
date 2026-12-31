@@ -107,6 +107,7 @@ struct Offscreen {
 Frame offAxis(double phase) {
     Navigation nav;
     auto frame=nav.frame();
+    frame.beacons[2]={};
     // Retain the original failing positions independently of the ephemeris.
     frame.beacons[1].target.center=frame.beacons[0].target.center+
         Quat::fromAxisAngle({0,1,0},phase).rotate({2.35,-0.83,0});
@@ -154,7 +155,7 @@ int main(int argc, char** argv) try {
     stars.prepareTarget({w,h});
     scene.target.init(scene.vk.device, stars, scene.image, format, {w,h});
     Navigation nav;
-    std::array<Frame,15> frames{};
+    std::array<Frame,18> frames{};
     frames[1].camera.orientation = Quat::fromAxisAngle({0,1,0}, -0.7);
     frames[2] = nav.frame();
     nav.camera.pan(0.1,0.02);
@@ -187,6 +188,13 @@ int main(int argc, char** argv) try {
     frames[12]=offAxis(2.46);
     frames[13]=offAxis(3.86);
     frames[14]=offAxis(5.36);
+    // Force exact alignments: the moon must cover a more distant star and
+    // disappear behind the same star when their depths are reversed.
+    for (int i : {15,16,17}) {
+        frames[i].showSky=false;
+        frames[i].beacons[0].target={{0,0,-6},1.7};
+        if (i!=17) frames[i].beacons[2].target={{0,0,i==15 ? -3. : -10.},0.7};
+    }
     // Fit the same horizontal projections in portrait.
     if (w<h) for (int i=12; i<15; ++i) frames[i].camera.fov=2*std::atan(0.18*2.22*h/w);
     planet::Stream terrain;
@@ -240,8 +248,14 @@ int main(int argc, char** argv) try {
         }
     }
     if (!coveredDisks) return 1;
+    const auto foreground=scene.render(stars,frames[15]);
+    const auto isolated=scene.render(stars,frames[17]);
+    if (scene.render(stars,frames[16])!=isolated || foreground==isolated) return 1;
+    const auto mid=4*(w*(h/2)+w/2);
+    if (foreground[mid]<10 || foreground[mid]>75 || isolated[mid]<150) return 1;
     auto first = scene.render(stars, frames[0]);
     Frame bare=frames[4];
+    bare.beacons[2]={};
     bare.showSky=bare.showControls=false;
     bare.beacons[1].selected=false;
     auto weather=scene.render(stars,bare);

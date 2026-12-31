@@ -127,6 +127,7 @@ public:
                 position_=center_+(position_-center_)*(distance_/previous);
             }
             if (std::abs(dx) + std::abs(dy) > 0.001 || distance_>approach_+0.001*target->radius) return;
+            distance_=approach_;
             look_.yaw = float(yaw);
             look_.pitch = float(pitch);
             mode_ = Mode::Orbit;

@@ -19,10 +19,20 @@ static int selectionTest(Layout layout) {
         const double scale = layout.height / (-2*v.z*std::tan(frame.camera.fov/2));
         return Finger{2,float(layout.width/2+scale*v.x),float(layout.height/2-scale*v.y)};
     };
-    const auto sun = project(0), blue = project(1);
+    const auto sun = project(0);
     const Finger focus{3,layout.focus.x,layout.focus.y};
+    const auto moon=project(2);
+    CHECK(moon.x>0 && moon.x<layout.width && moon.y>0 && moon.y<layout.height);
+    tap(moon);
+    CHECK(frame.beacons[2].selected && frame.camera.position.length()==0);
+    tap(focus);
+    for (int i=0; i<150; ++i) nav.update(1./60);
+    CHECK(frame.hud.mode==Camera::Mode::Orbit && frame.beacons[2].selected);
+    CHECK(std::abs(frame.camera.toView(frame.beacons[2].target.center).z+3.6*frame.beacons[2].target.radius)<1e-5);
+    tap({3,layout.reset.x,layout.reset.y});
+    for (int i=0; i<150; ++i) untouched.update(1./60);
     CHECK(!frame.beacons[0].selected && !frame.beacons[1].selected);
-    tap(blue);
+    tap(project(1));
     CHECK(frame.beacons[1].selected && frame.hud.mode == Camera::Mode::Free);
     bool crossed = false;
     for (int i=0; i<1800; ++i) {

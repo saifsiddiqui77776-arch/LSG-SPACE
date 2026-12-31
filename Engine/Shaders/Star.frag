@@ -4,6 +4,7 @@ layout(location=1) in vec2 offset;
 layout(location=2) flat in vec2 style;
 layout(location=3) flat in vec4 body;
 layout(location=4) flat in vec4 rotation;
+layout(location=5) flat in vec3 sun;
 #else
 precision highp float;
 in vec3 tint;
@@ -11,6 +12,7 @@ in vec2 offset;
 flat in vec2 style;
 flat in vec4 body;
 flat in vec4 rotation;
+flat in vec3 sun;
 uniform highp sampler2D sceneColor;
 uniform float directExposure;
 #endif
@@ -82,6 +84,26 @@ vec3 pointLight() {
 
 // PLANET_SHADER
 
+// Fine regolith and overlapping bowls. Blend three planar projections so
+// the crater pattern stays attached to the rotating moon across its poles.
+float impacts(vec2 p) {
+    vec2 cell=floor(p);
+    float seed=cloud(cell);
+    vec2 center=0.5+0.26*(vec2(seed,cloud(cell+19.0))-0.5);
+    float d=length(fract(p)-center)/(0.09+0.23*seed);
+    float rim=1.0-smoothstep(0.0,0.19,abs(d-1.0));
+    return 0.34*rim-0.36*(1.0-smoothstep(0.61,1.0,d));
+}
+
+vec3 moon(vec3 n, vec3 local) {
+    vec3 weight=local*local;
+    float relief=dot(weight,vec3(impacts(local.yz*6.0),impacts(local.zx*6.0),impacts(local.xy*6.0)));
+    vec2 p=local.xy+local.z*vec2(0.48,-0.74);
+    float rock=0.44+0.54*cloud(p*4.1)+0.18*cloud(p*46.0)+0.14*cloud(p*170.0)+relief;
+    float daylight=max(dot(n,sun),0.0);
+    return rock*(vec3(0.024,0.029,0.046)+vec3(1.18,1.04,0.93)*sqrt(daylight));
+}
+
 // Ray intersection keeps the horizon correct
 // when the camera is close enough for the center to leave the screen.
 vec4 beacon() {
@@ -116,6 +138,7 @@ vec4 beacon() {
     float facing = sqrt(max(0.0,1.0-d*d));
     vec3 n = closest-ray*facing;
     vec3 local = n+2.0*cross(rotation.xyz,cross(rotation.xyz,n)+rotation.w*n);
+    if (style.x==10.0) return vec4(moon(n,local),1.0);
     return style.x==1.0 ? vec4(photosphere(local,facing),1.0) : vec4(0.0);
 }
 

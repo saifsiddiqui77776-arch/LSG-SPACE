@@ -11,7 +11,7 @@ struct Beacon {
 
 struct Frame {
     CameraPose camera;
-    std::array<Beacon,2> beacons{};
+    std::array<Beacon,3> beacons{}; // primary, terrain planet, rocky moon
     Hud hud{};
     bool showControls = false;
     bool showSky = true;

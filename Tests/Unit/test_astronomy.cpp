@@ -51,4 +51,13 @@ int main() {
     const auto noon=spin(0).rotate({1,0,0});
     CHECK((noon+spin(2*day).rotate({1,0,0})).length()<1e-12);
     CHECK((noon-spin(4*day).rotate({1,0,0})).length()<1e-12);
+    const auto epoch=evaluate(amber,0).value();
+    const double month=amber[2].orbit.period(world.massKg+amber[2].massKg);
+    const auto later=evaluate(amber,month).value();
+    CHECK((later[2].absolute.km-later[1].absolute.km-epoch[2].relative.km).length()<1e-7);
+    CHECK((later[2].absolute.kmPerSec-later[1].absolute.kmPerSec-epoch[2].relative.kmPerSec).length()<1e-10);
+    CHECK((later[2].absolute.km-epoch[2].absolute.km).length()>1e6);
+    auto fast=amber;
+    fast[1].spin.periodSec=1;
+    CHECK((evaluate(fast,123.4)->at(2).absolute.km-evaluate(amber,123.4)->at(2).absolute.km).length()==0);
 }

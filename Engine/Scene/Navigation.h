@@ -4,12 +4,17 @@
 #include "Scene/Scene.h"
 
 namespace lsg {
-// The two navigation references are synthetic. Both live in the same local
-// space as the camera; only the sky stays fixed at infinity during travel.
+// Compressed orrery: independent axis and radius scales keep small bodies
+// selectable. The physics model never reads these display coordinates.
 class Navigation {
 public:
     Navigation() {
-        scene_.setLocal(primary_, {{-0.9, 0.48, -8}});
+        for (size_t i=0; i<lights_.size(); ++i) {
+            const auto& b=astro::amber[i];
+            centers_[i]=scene_.create(i ? centers_[b.parent] : space_);
+            lights_[i]=scene_.create(centers_[i],{Kind::Beacon,std::string(b.name),radii[i]});
+        }
+        scene_.setLocal(centers_[0], {{-0.9, 0.48, -8}});
         update(0);
     }
     Camera camera;
@@ -19,15 +24,15 @@ public:
         if (!std::isfinite(dt) || dt < 0) return;
         dt = std::min(dt, 0.1);
         seconds_ += dt*64000;
-        const auto& world=astro::amber[1];
-        const auto orbit=world.orbit.at(seconds_,world.massKg+astro::amber[0].massKg);
-        if (!orbit) return;
+        const auto states=astro::evaluate(astro::amber,seconds_);
+        if (!states) return;
         wind_ = std::remainder(wind_ + dt*0.018, 2*std::numbers::pi);
         frame_.wind = float(wind_);
-        scene_.setLocal(pivot_, {orbit->km*(2.57/world.orbit.axisKm)});
-        scene_.setLocal(lights_[1], {{},world.spin.at(seconds_,world.orbit)});
         const Target* tracked = nullptr;
         for (size_t i = 0; i < lights_.size(); ++i) {
+            const auto& state=(*states)[i];
+            if (i) scene_.setLocal(centers_[i],{state.relative.km*(axes[i]/astro::amber[i].orbit.axisKm)});
+            scene_.setLocal(lights_[i],{{},state.orientation});
             auto& beacon = frame_.beacons[i];
             const auto id = lights_[i];
             const auto transform = scene_.transform(id, space_);
@@ -60,7 +65,10 @@ public:
             break;
         case Controls::Action::Focus:
             if (camera.mode() != Camera::Mode::Free) camera.freeFly();
-            else track(selected_ == primary_ ? 0 : 1);
+            else {
+                const auto it=std::find(lights_.begin(),lights_.end(),selected_);
+                track(it==lights_.end() ? 1 : size_t(it-lights_.begin()));
+            }
             break;
         case Controls::Action::Pick: {
             const auto pose = camera.pose();
@@ -68,15 +76,22 @@ public:
             const Vec3d ray{controls.tap.x-layout.width/2, layout.height/2-controls.tap.y, -focal};
             const auto dir = ray * (1/ray.length());
             double nearest = INFINITY;
+            bool direct=false;
             ObjectId hit = 0;
             for (size_t i = 0; i < lights_.size(); ++i) {
                 const auto& target = frame_.beacons[i].target;
                 const auto v = pose.toView(target.center);
                 const double depth = v.dot(dir);
                 const double slop = depth * layout.unit * 0.55 / focal;
-                if (depth > 0 && depth < nearest && target.radius > 0 && v.length() > target.radius &&
-                    v.cross(dir).length() <= std::max(slop, target.radius)) {
-                    nearest = depth;
+                const double offset=v.cross(dir).length();
+                if (depth<=0 || target.radius<=0 || v.length()<=target.radius ||
+                    offset>std::max(slop,target.radius)) continue;
+                // A nearby moon's touch tolerance must not steal a direct planet hit.
+                const bool disk=offset<=target.radius;
+                const double distance=disk ? depth-std::sqrt(target.radius*target.radius-offset*offset) : offset/depth;
+                if ((disk && !direct) || (disk==direct && distance<nearest)) {
+                    nearest = distance;
+                    direct = disk;
                     hit = lights_[i];
                 }
             }
@@ -95,14 +110,13 @@ public:
 private:
     void track(size_t index) {
         const auto target=frame_.beacons[index].target;
-        if (camera.focus(target,index==1 ? 3.6*target.radius : 0)) selected_ = lights_[index];
+        if (camera.focus(target,index ? 3.6*target.radius : 0)) selected_ = lights_[index];
     }
     Scene scene_;
     ObjectId space_ = scene_.create();
     ObjectId sky_ = scene_.create(space_, {Kind::Sky,"Sky"});
-    ObjectId primary_ = scene_.create(space_, {Kind::Beacon,std::string(astro::amber[0].name),0.52});
-    ObjectId pivot_ = scene_.create(primary_);
-    std::array<ObjectId,2> lights_{primary_, scene_.create(pivot_, {Kind::Beacon,std::string(astro::amber[1].name),0.38})};
+    static constexpr std::array radii{0.52,0.38,0.12}, axes{0.,2.57,0.92};
+    std::array<ObjectId,astro::amber.size()> centers_{}, lights_{};
     ObjectId selected_ = 0; // No ring; Focus still defaults to the blue target.
     double seconds_ = 0, wind_ = 0;
     Frame frame_;

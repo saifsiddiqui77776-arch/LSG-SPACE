@@ -9,6 +9,7 @@ layout(location=1) out vec2 offset;
 layout(location=2) flat out vec2 style;
 layout(location=3) flat out vec4 body;
 layout(location=4) flat out vec4 rotation;
+layout(location=5) flat out vec3 sun;
 #else
 uniform mat4 mvp;
 uniform vec4 params, rect, sphere, spin;
@@ -18,6 +19,7 @@ out vec2 offset;
 flat out vec2 style;
 flat out vec4 body;
 flat out vec4 rotation;
+flat out vec3 sun;
 #endif
 
 void main() {
@@ -26,6 +28,7 @@ void main() {
     style = params.zw;
     body = sphere;
     rotation = spin;
+    sun = mvp[3].xyz;
     if (style.x == 9.0) {
         // Convert object-space displacement to camera coordinates. Distances
         // are in sea-level radii, after double precision origin subtraction.

@@ -38,7 +38,8 @@ template<class Draw>
 void drawScene(Api api, uint32_t width, uint32_t height, const Frame& frame, Draw draw) {
     auto view = starView(api,width,height,frame.camera);
     const auto center = [&](int i) { return frame.camera.toView(frame.beacons[i].target.center); };
-    const int first = center(0).length() > center(1).length() ? 0 : 1;
+    std::array order{0,1,2};
+    std::sort(order.begin(),order.end(),[&](int a,int b){ return center(a).length()>center(b).length(); });
     const double focal = height / (2*std::tan(frame.camera.fov/2));
     if (frame.showSky) {
         StarView skyView = view;
@@ -58,7 +59,7 @@ void drawScene(Api api, uint32_t width, uint32_t height, const Frame& frame, Dra
         draw(skyView);
         if (frame.showStars) draw(view);
     }
-    for (int i : {first, 1-first}) {
+    for (int i : order) {
         const auto& light = frame.beacons[i];
         const auto v = center(i);
         const double r = light.target.radius, depth = -v.z;
@@ -78,13 +79,13 @@ void drawScene(Api api, uint32_t width, uint32_t height, const Frame& frame, Dra
         const auto spin = Quat{q.w,-q.x,-q.y,-q.z} * frame.camera.orientation;
         view.spin = {float(spin.x),float(spin.y),float(spin.z),float(spin.w)};
         view.sphere = {float(v.x/r),float(v.y/r),float(v.z/r),light.selected ? 1.f : 0.f};
-        view.kind = float(i+1);
+        view.kind = i==2 ? 10.f : float(i+1);
         view.state = float(focal);
         if (i==0) {
             draw(view);
         } else {
             // The same 128-byte block is reused for the indexed terrain pass.
-            // The star direction and camera position are both planet-local.
+            // Analytic disks use a view-space light; the mesh uses local space.
             auto sun=center(0)-v;
             sun=sun.length()>0 ? sun*(1/sun.length()) : Vec3d{0,0,1};
             view.mvp.m[12]=float(sun.x);
@@ -92,7 +93,7 @@ void drawScene(Api api, uint32_t width, uint32_t height, const Frame& frame, Dra
             view.mvp.m[14]=float(sun.z);
             view.mvp.m[15]=frame.atmosphere ? 1.f : 0.f;
             draw(view);
-            if (!frame.terrain || frame.terrain->empty()) continue;
+            if (i!=1 || !frame.terrain || frame.terrain->empty()) continue;
             sun=spin.rotate(sun);
             view.rect={float(sun.x),float(sun.y),float(sun.z),frame.wind};
             view.mvp.m[15]+=float(2*frame.clouds+4*frame.oceans);
