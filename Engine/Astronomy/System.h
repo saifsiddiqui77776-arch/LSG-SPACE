@@ -3,6 +3,7 @@
 #include <cmath>
 #include <string_view>
 #include <cstddef>
+#include "Astronomy/Orbit.h"
 
 namespace lsg::astro {
 inline constexpr double solarMassKg = 1.98847e30;
@@ -15,6 +16,7 @@ struct Body {
     Type type;
     size_t parent; // The primary is its own root. Parents precede satellites.
     double massKg, radiusKm;
+    Orbit orbit{};
 };
 
 template<size_t N>
@@ -25,6 +27,8 @@ bool validSystem(const std::array<Body,N>& bodies) {
         if (b.name.empty() || !std::isfinite(b.massKg) || b.massKg<=0 ||
             !std::isfinite(b.radiusKm) || b.radiusKm<=0 || (i && b.parent>=i)) return false;
         if (i && bodies[b.parent].type != (b.type==Type::Moon ? Type::Planet : Type::Star)) return false;
+        if (i && (!b.orbit.at(0,b.massKg+bodies[b.parent].massKg) ||
+            b.orbit.axisKm*(1-b.orbit.eccentricity)<=b.radiusKm+bodies[b.parent].radiusKm)) return false;
         for (size_t j=0; j<i; ++j) if (bodies[j].name==b.name) return false;
     }
     return true;
@@ -33,6 +37,6 @@ bool validSystem(const std::array<Body,N>& bodies) {
 // Fictional system. These physical parameters never depend on display size.
 inline constexpr std::array amber{
     Body{"Amber",Type::Star,0,0.32*solarMassKg,0.36*solarRadiusKm},
-    Body{"Pelagos",Type::Planet,0,3.6e25,12500}
+    Body{"Pelagos",Type::Planet,0,3.6e25,12500,{15e6,0.08,0.50,0.72,-0.78}}
 };
 } // namespace lsg::astro

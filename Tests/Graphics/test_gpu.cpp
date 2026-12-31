@@ -106,8 +106,10 @@ struct Offscreen {
 // star, with the planet crossing both sides at different orbital depths.
 Frame offAxis(double phase) {
     Navigation nav;
-    for (double t=phase/0.23; t>0; t-=0.1) nav.update(std::min(t,0.1));
     auto frame=nav.frame();
+    // Retain the original failing positions independently of the ephemeris.
+    frame.beacons[1].target.center=frame.beacons[0].target.center+
+        Quat::fromAxisAngle({0,1,0},phase).rotate({2.35,-0.83,0});
     frame.camera.position={-1.2,-0.04,0};
     frame.camera.fov=2*std::atan(0.18);
     frame.beacons[0].selected=true;

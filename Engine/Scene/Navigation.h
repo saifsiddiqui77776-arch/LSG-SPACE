@@ -10,7 +10,6 @@ class Navigation {
 public:
     Navigation() {
         scene_.setLocal(primary_, {{-0.9, 0.48, -8}});
-        scene_.setLocal(lights_[1], {{2.35, -0.83, 0}});
         update(0);
     }
     Camera camera;
@@ -19,10 +18,13 @@ public:
     void update(double dt) {
         if (!std::isfinite(dt) || dt < 0) return;
         dt = std::min(dt, 0.1);
-        phase_ = std::remainder(phase_ + dt*0.23, 2*std::numbers::pi);
+        seconds_ += dt*64000;
+        const auto& world=astro::amber[1];
+        const auto orbit=world.orbit.at(seconds_,world.massKg+astro::amber[0].massKg);
+        if (!orbit) return;
         wind_ = std::remainder(wind_ + dt*0.018, 2*std::numbers::pi);
         frame_.wind = float(wind_);
-        scene_.setLocal(pivot_, {{}, Quat::fromAxisAngle({0,1,0},phase_)});
+        scene_.setLocal(pivot_, {orbit->km*(2.57/world.orbit.axisKm)});
         const Target* tracked = nullptr;
         for (size_t i = 0; i < lights_.size(); ++i) {
             auto& beacon = frame_.beacons[i];
@@ -31,7 +33,6 @@ public:
             beacon = {};
             if (!transform || !scene_.active(id)) continue;
             beacon.target = {transform->position, transform->scale * scene_.find(id)->object.radius};
-            // Keep the surface fixed while the demo pivot moves the center.
             beacon.orientation = i==1 ? Quat::fromAxisAngle({0,0,1},0.32) : transform->rotation;
             beacon.selected = selected_ == id;
             if (beacon.selected && camera.mode() != Camera::Mode::Free) tracked = &beacon.target;
@@ -102,7 +103,7 @@ private:
     ObjectId pivot_ = scene_.create(primary_);
     std::array<ObjectId,2> lights_{primary_, scene_.create(pivot_, {Kind::Beacon,std::string(astro::amber[1].name),0.38})};
     ObjectId selected_ = 0; // No ring; Focus still defaults to the blue target.
-    double phase_ = 0, wind_ = 0;
+    double seconds_ = 0, wind_ = 0;
     Frame frame_;
 };
 } // namespace lsg
