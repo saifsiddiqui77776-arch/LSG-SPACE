@@ -61,3 +61,7 @@ build-phase6/test_gpu build-phase6/moon.rgba phone moon
 build-phase6/test_gpu build-phase6/land.rgba landscape
 build-phase6/test_gpu build-phase6/tall.rgba portrait
 ```
+
+## Installed APK
+
+The user confirmed the [38af7f1 debug build](https://github.com/saifsiddiqui77776-arch/LSG-SPACE/actions/runs/52899441941) passed the phone test. Their 2000 × 900 landscape screenshot shows Amber, Silex and Pelagos together, the camera controls and a rate of 3,600×. The active graphics API, tracking motion, orientation changes and Home/resume were not separately verified.

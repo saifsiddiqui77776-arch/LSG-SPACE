@@ -37,8 +37,10 @@ Phase 5 (Planetary Engine): done. [PR #9](https://github.com/saifsiddiqui77776-a
 
 Phase 5 merged as `3516a07`; [main Android build](https://github.com/saifsiddiqui77776-arch/LSG-SPACE/actions/runs/52896978547) passed.
 
-Phase 6 (Astronomical Systems): implemented on `feature/phase-6-astronomy`; awaiting installed APK checks and phone confirmation before merge.
+Phase 6 (Astronomical Systems): done. [PR #10](https://github.com/saifsiddiqui77776-arch/LSG-SPACE/pull/10). The user confirmed the installed `38af7f1` debug APK passed the phone test.
 - `2709397` star system, `81b23ff` Kepler orbits, `924ea16` rotation and surface tracking, `3bb5857` moon system, `06fc963` gravity, `eaa3375` time controls, `b849d19` physical light directions. [Model, controls, capture and validation](Docs/PhysicsDesign.md).
 - Local: 14/14 passed, including the Android GPU suite. Astronomy, camera and navigation passed UBSan. Three additional phone-size runs compared 21 frames each across Vulkan and GLES on Mali-G57 MC2.
 - One fictional system, compressed display distances, independent two-body orbits and shader-based moon relief. Binary states are supported in the solver only. No multi-body integration, eclipse shadows, persistent time, object data panels or sustained FPS measurement.
-- Next: confirm the clock, moon tracking, rotation and Home/resume on the installed APK. Keep Phase 7 on hold.
+- [Android build 52899441941](https://github.com/saifsiddiqui77776-arch/LSG-SPACE/actions/runs/52899441941) passed 13/13 host suites and packaged both ARM ABIs. The landscape screenshot shows Amber, Pelagos, Silex and the 3,600× setting.
+
+Next: Phase 7 (Procedural Universe), starting with galaxy generation.
