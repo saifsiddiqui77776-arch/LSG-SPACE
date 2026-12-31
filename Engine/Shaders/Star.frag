@@ -268,6 +268,20 @@ vec4 control() {
         icon = ink(abs(r-0.41))*step(-2.3,atan(offset.y,offset.x));
         vec2 tip = offset-vec2(-0.38,-0.19);
         icon = max(icon,ink(min(abs(tip.x),abs(tip.y)))*step(0.0,min(tip.x,-tip.y))*step(length(tip),0.29));
+    } else if (style.x==12.0 || style.x==13.0) {
+        if (style.x==12.0) {
+            float angle=atan(offset.y,offset.x+0.0001)+5.4*r;
+            icon=max(1.0-smoothstep(0.12,0.18,r),ink(abs(sin(angle))*r)*step(r,0.55));
+        } else {
+            vec2 q=mat2(0.88,0.475,-0.475,0.88)*offset;
+            icon=max(ink(abs(r-0.33)),ink(abs(length(q*vec2(1.0,3.0))-0.572)*0.52));
+        }
+        if (style.y>0.0) {
+            float a=style.y*0.785398;
+            float dotSize=length(offset-0.755*vec2(sin(a),-cos(a)));
+            icon=max(icon,1.0-smoothstep(0.067,0.11,dotSize));
+            base=vec3(0.09,0.25,0.48);
+        }
     } else {
         for (int i=0; i<3; ++i) {
             float x = offset.x - float(i-1)*0.29;
@@ -288,7 +302,7 @@ void main() {
         pixel = vec4(displayColor(hdr,style.y),1.0);
         return;
     }
-    if ((style.x >= 3.0 && style.x < 8.0) || style.x==11.0) { pixel = control(); return; }
+    if ((style.x >= 3.0 && style.x < 8.0) || style.x>=11.0) { pixel = control(); return; }
 #endif
     if (style.x < 0.0) {
         vec3 d=normalize(tint);

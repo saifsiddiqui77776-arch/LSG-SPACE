@@ -19,6 +19,9 @@ struct Layout {
     Circle reset{width-2.2f*unit, height-5.2f*unit, 1.22f*unit};
     Circle speed{width-5.2f*unit, height-2.2f*unit, 1.22f*unit};
     float timeY=1.65f*unit;
+    float catalogY=width<19*unit ? 4.15f*unit : 1.85f*unit;
+    Circle systems{2.1f*unit,catalogY,1.12f*unit};
+    Circle worlds{width-2.1f*unit,catalogY,1.12f*unit};
     enum class Time { None, Play, Slower, Readout, Faster };
     Time timeButton(Finger p) const {
         const float x=(p.x-width/2)/unit;
@@ -35,11 +38,13 @@ struct Hud {
     Camera::Mode mode = Camera::Mode::Free;
     bool paused=false;
     float timeRate=1, shiftDays=0;
+    int system=0, world=0;
 };
 
 class Controls {
 public:
-    enum class Action { None, Focus, Surface, Pick, Reset, ToggleTime, Slower, Faster, Normal, Seek, Epoch };
+    enum class Action { None, Focus, Surface, Pick, Reset, ToggleTime, Slower, Faster, Normal, Seek, Epoch,
+                        NextSystem, NextPlanet, Home };
     Hud hud;
     Finger tap;
     double speed() const { return std::array{0.35, 1.0, 3.0}[hud.speed]; }
@@ -59,6 +64,7 @@ public:
             stickId_ = p.id;
             stick(camera, l, p);
         } else if (buttonId_ < 0 && (l.focus.contains(p) || l.reset.contains(p) || l.speed.contains(p) ||
+                                      l.systems.contains(p) || (hud.system && l.worlds.contains(p)) ||
                                       l.timeButton(p)!=Layout::Time::None)) {
             buttonId_ = p.id;
             button_ = p;
@@ -105,6 +111,9 @@ public:
             camera.move(0,0);
         } else if (p.id == buttonId_) {
             buttonId_ = -1;
+            if (l.systems.contains(button_) && l.systems.contains(p))
+                return time-pressed_>=.55 ? Action::Home : Action::NextSystem;
+            if (hud.system && l.worlds.contains(button_) && l.worlds.contains(p)) return Action::NextPlanet;
             const auto clock=l.timeButton(button_);
             if (clock==Layout::Time::Readout) {
                 hud.shiftDays=shift(l,p);

@@ -22,7 +22,7 @@ struct Frame {
     bool showStars = true;
     bool showDeepSpace = true;
     universe::Location location{};
-    universe::SkyFeatures sky=universe::skyFeatures(universe::defaultSeed,0,{});
+    universe::SkyFeatures sky=universe::skyFeatures(location.root,0,0,location.observer(location.host()));
     float exposure = 1;
     std::shared_ptr<const planet::Mesh> terrain;
     planet::Terrain landscape{};

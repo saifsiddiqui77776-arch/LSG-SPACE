@@ -146,6 +146,8 @@ void drawDisplay(uint32_t width, uint32_t height, const Frame& frame, bool resol
     control(layout.focus,5,float(hud.mode));
     control(layout.reset,6);
     control(layout.speed,7,float(hud.speed));
+    control(layout.systems,12,float(hud.system));
+    if (hud.system) control(layout.worlds,13,float(hud.world+1));
     // A single quad for the clock. Pack the decimal digits once per frame;
     // 10 = multiplication sign, 11 = d, 12 = minus, +16 = decimal point.
     const bool seeking=hud.shiftDays!=0;

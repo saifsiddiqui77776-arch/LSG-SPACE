@@ -30,12 +30,12 @@ struct SkyFeatures {
 
 // Compose a local cloud with a distant galaxy portrait. The angular sizes
 // are illustrative, independent of the intergalactic position scale.
-inline SkyFeatures skyFeatures(Seed seed,uint32_t index,Vec3d observerPc) {
-    const auto g=galaxy(seed,index);
-    auto gas=nebula(g,index%5);
+inline SkyFeatures skyFeatures(Seed seed,uint32_t hostIndex,uint32_t view,Vec3d observerPc) {
+    const auto g=galaxy(seed,hostIndex);
+    auto gas=nebula(g,view%5);
     Random r{gas.seed};
     const auto aim=sky::fromWorld({r.range(.21,.4),r.range(-.08,.11),-1});
     gas.centerPc=observerPc+aim*(gas.radiusPc/r.range(.24,.39));
-    return {galaxy(seed,index+6),gas,observerPc};
+    return {galaxy(seed,view+6),gas,observerPc};
 }
 } // namespace lsg::universe

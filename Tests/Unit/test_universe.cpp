@@ -3,6 +3,8 @@
 #include "Universe/World.h"
 #include "Universe/Nebula.h"
 #include "Universe/StarField.h"
+#include "Universe/Catalog.h"
+#include <set>
 
 using namespace lsg;
 using namespace lsg::universe;
@@ -14,6 +16,26 @@ int main() {
     static_assert(mix(0x9e3779b97f4a7c15ULL)==0xe220a8397b1dcdafULL);
     std::array<Star,50> a{},b{};
     const Location origin{0,3,17};
+    CHECK(!resolve(Location{},0));
+    CHECK(!resolve({0,3,origin.host().systems},0));
+    CHECK(!resolve(origin,UINT32_MAX));
+    std::set<Address> visited;
+    for (const auto& entry:tour) {
+        const Location l{defaultSeed,entry.galaxyIndex,entry.systemIndex};
+        const auto b=resolve(l,entry.planetIndex).value();
+        auto path=std::optional{b.id()};
+        for (auto level:{Level::Moon,Level::Planet,Level::Star,Level::System,Level::Galaxy,Level::Universe}) {
+            CHECK(path.value().level==level);
+            if (level!=Level::Universe) CHECK(visited.insert(*path).second);
+            path=path->parent();
+        }
+        CHECK(!path);
+        CHECK(resolve(l,entry.planetIndex)->planet.seed==b.planet.seed);
+        CHECK(resolve(l,(entry.planetIndex+1)%b.system.count)->id()!=b.id());
+        CHECK(!resolve(l,b.system.count));
+        Address gas{defaultSeed,Level::Nebula,entry.galaxyIndex,0,0,2};
+        CHECK(gas.parent()->level==Level::Galaxy);
+    }
     fillStarField(origin,a);
     fillStarField(Location{1ULL<<48,3,17},b);
     CHECK(a[0].x!=b[0].x);
