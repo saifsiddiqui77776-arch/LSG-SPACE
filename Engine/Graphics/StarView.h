@@ -127,5 +127,27 @@ void drawDisplay(uint32_t width, uint32_t height, const Frame& frame, bool resol
     control(layout.focus,5,float(hud.mode));
     control(layout.reset,6);
     control(layout.speed,7,float(hud.speed));
+    // A single quad for the clock. Pack the decimal digits once per frame;
+    // 10 = multiplication sign, 11 = d, 12 = minus, +16 = decimal point.
+    const bool seeking=hud.shiftDays!=0;
+    const float value=seeking ? std::abs(hud.shiftDays) : hud.timeRate;
+    const bool fraction=seeking || value<1;
+    int number=int(std::round(value*(fraction ? 100.f : 1.f)));
+    std::array<float,8> glyph{};
+    int count=0;
+    do {
+        glyph[count]=float(number%10)+(fraction && count==2 ? 16.f : 0.f);
+        number/=10;
+        ++count;
+    } while ((number || (fraction && count<3)) && count<6);
+    if (hud.shiftDays<0) glyph[count++]=12;
+    std::reverse(glyph.begin(),glyph.begin()+count);
+    glyph[count++]=seeking ? 11 : 10;
+    std::copy_n(glyph.begin(),4,view.sphere.begin());
+    std::copy_n(glyph.begin()+4,4,view.spin.begin());
+    view.kind=11;
+    view.state=hud.paused ? -float(count) : float(count);
+    view.rect={width*0.5f,layout.timeY,5.8f*layout.unit,layout.unit};
+    draw(view);
 }
 } // namespace lsg

@@ -1,5 +1,6 @@
 #pragma once
 #include "Astronomy/System.h"
+#include "Astronomy/Clock.h"
 #include "Scene/Frame.h"
 #include "Scene/Scene.h"
 
@@ -19,15 +20,15 @@ public:
     }
     Camera camera;
     Controls controls;
+    astro::Clock clock;
 
     void update(double dt) {
         if (!std::isfinite(dt) || dt < 0) return;
-        dt = std::min(dt, 0.1);
-        seconds_ += dt*64000;
-        const auto states=astro::evaluate(astro::amber,seconds_);
+        if (!controls.hud.shiftDays) clock.advance(dt);
+        const double seconds=clock.seconds()+controls.hud.shiftDays*astro::day;
+        const auto states=astro::evaluate(astro::amber,seconds);
         if (!states) return;
-        wind_ = std::remainder(wind_ + dt*0.018, 2*std::numbers::pi);
-        frame_.wind = float(wind_);
+        frame_.wind = float(std::remainder(seconds/(60*astro::day),1.)*astro::tau);
         const Target* tracked = nullptr;
         for (size_t i = 0; i < lights_.size(); ++i) {
             const auto& state=(*states)[i];
@@ -49,12 +50,23 @@ public:
         frame_.showControls = true;
         frame_.hud = controls.hud;
         frame_.hud.mode = camera.mode();
+        frame_.hud.timeRate=float(clock.rate());
+        frame_.hud.paused=clock.paused();
     }
 
     const Frame& frame() const { return frame_; }
 
     void action(Controls::Action action, Layout layout) {
         switch (action) {
+        case Controls::Action::ToggleTime: clock.toggle(); break;
+        case Controls::Action::Slower: clock.slower(); break;
+        case Controls::Action::Faster: clock.faster(); break;
+        case Controls::Action::Normal: clock.normal(); break;
+        case Controls::Action::Epoch: clock.seek(0); break;
+        case Controls::Action::Seek:
+            clock.seek(clock.seconds()+controls.hud.shiftDays*astro::day);
+            controls.hud.shiftDays=0;
+            break;
         case Controls::Action::Reset:
             controls.cancel(camera);
             camera.reset();
@@ -118,7 +130,6 @@ private:
     static constexpr std::array radii{0.52,0.38,0.12}, axes{0.,2.57,0.92};
     std::array<ObjectId,astro::amber.size()> centers_{}, lights_{};
     ObjectId selected_ = 0; // No ring; Focus still defaults to the blue target.
-    double seconds_ = 0, wind_ = 0;
     Frame frame_;
 };
 } // namespace lsg

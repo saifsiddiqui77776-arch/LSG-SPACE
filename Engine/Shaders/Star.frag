@@ -144,7 +144,50 @@ vec4 beacon() {
 
 float ink(float distanceToLine) { return 1.0-smoothstep(0.032,0.061,distanceToLine); }
 
+float glyph(vec2 p,int code) {
+    vec2 a=abs(p);
+    if (code==10) return ink(abs(a.x-a.y))*step(max(a.x,a.y),0.17);
+    if (code==12) return ink(a.y)*step(a.x,0.16);
+    // Seven segments, clockwise from the top with bit 6 in the middle.
+    const int bits[12]=int[12](63,6,91,79,102,109,125,7,127,111,0,94);
+    int mask=bits[code%16];
+    float line=code>=16 ? ink(length(p-vec2(0.286,0.325))) : 0.0;
+    int h=p.y < -0.17 ? 0 : (p.y>0.17 ? 3 : 6);
+    int v=p.x>0.0 ? (p.y<0.0 ? 1 : 2) : (p.y<0.0 ? 5 : 4);
+    if ((mask & (1<<h))!=0) line=max(line,ink(length(vec2(max(0.0,a.x-0.157),min(a.y,abs(a.y-0.34))))));
+    if ((mask & (1<<v))!=0) line=max(line,ink(length(vec2(a.x-0.185,max(0.0,abs(a.y-0.17)-0.117)))));
+    return line;
+}
+
+vec4 timeBar() {
+    vec2 p=offset*vec2(5.8,1.0);
+    float d=length(vec2(max(abs(p.x)-4.8,0.0),p.y));
+    float alpha=(1.0-smoothstep(0.94,0.99,d))*0.88;
+    vec3 accent=style.y<0.0 ? vec3(0.33,0.91,0.78) : vec3(0.44,0.76,1.0);
+    vec3 base=mix(vec3(0.048,0.083,0.15),accent,0.55*ink(abs(d-0.93)));
+    float icon=0.0;
+    if (p.x < -3.6) {
+        vec2 q=vec2(p.x+4.6,abs(p.y));
+        if (style.y<0.0) icon=step(-0.21,q.x)*step(q.x+1.55*q.y,0.39);
+        else icon=step(abs(abs(q.x)-0.145),0.081)*step(q.y,0.33);
+    } else if (p.x < -1.6 || p.x > 3.6) {
+        vec2 q=abs(p-vec2(p.x>0.0 ? 4.6 : -2.6,0.0));
+        icon=ink(q.y)*step(q.x,0.31);
+        if (p.x>0.0) icon=max(icon,ink(q.x)*step(q.y,0.31));
+    } else {
+        float x=(p.x-1.0)/0.65+0.5*abs(style.y);
+        int i=int(floor(x));
+        if (i>=0 && i<int(abs(style.y))) {
+            float code=i<4 ? body[i] : rotation[i-4];
+            icon=glyph(vec2((fract(x)-0.5)*0.65,p.y),int(code));
+        }
+        accent=vec3(0.9,0.95,1.0);
+    }
+    return vec4(mix(base,accent,icon)*alpha,alpha);
+}
+
 vec4 control() {
+    if (style.x==11.0) return timeBar();
     float r = length(offset);
     vec2 p = abs(offset);
     vec3 blue = vec3(0.32,0.70,1.0);
@@ -187,7 +230,7 @@ void main() {
         pixel = vec4(displayColor(hdr,style.y),1.0);
         return;
     }
-    if (style.x >= 3.0 && style.x < 8.0) { pixel = control(); return; }
+    if ((style.x >= 3.0 && style.x < 8.0) || style.x==11.0) { pixel = control(); return; }
 #endif
     if (style.x < 0.0) {
         vec3 sky = skyLight(normalize(tint));

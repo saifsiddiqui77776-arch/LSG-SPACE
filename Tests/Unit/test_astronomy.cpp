@@ -1,10 +1,23 @@
 #include <cstdio>
 #include "Astronomy/System.h"
 #include "Astronomy/Units.h"
+#include "Astronomy/Clock.h"
 using namespace lsg::astro;
 #define CHECK(x) do { if (!(x)) { std::printf("FAIL line %d: %s\n", __LINE__, #x); return 1; } } while (0)
 
 int main() {
+    Clock coarse,fine;
+    for (int i=0; i<600; ++i) coarse.advance(1./30);
+    for (int i=0; i<2400; ++i) fine.advance(1./120);
+    CHECK(coarse.seconds()==fine.seconds());
+    CHECK(!fine.seek(NAN) && !fine.seek(1e14));
+    CHECK(fine.seek(1e11));
+    fine.normal();
+    fine.slower();
+    for (int i=0; i<120; ++i) fine.advance(1./120);
+    fine.advance(-1);
+    fine.advance(INFINITY);
+    CHECK(fine.seconds()==1e11+0.25);
     CHECK(validSystem(amber));
     auto broken=amber;
     broken[1].parent=1;

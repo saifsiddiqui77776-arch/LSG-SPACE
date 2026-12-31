@@ -155,7 +155,7 @@ int main(int argc, char** argv) try {
     stars.prepareTarget({w,h});
     scene.target.init(scene.vk.device, stars, scene.image, format, {w,h});
     Navigation nav;
-    std::array<Frame,18> frames{};
+    std::array<Frame,21> frames{};
     frames[1].camera.orientation = Quat::fromAxisAngle({0,1,0}, -0.7);
     frames[2] = nav.frame();
     nav.camera.pan(0.1,0.02);
@@ -195,6 +195,24 @@ int main(int argc, char** argv) try {
         frames[i].beacons[0].target={{0,0,-6},1.7};
         if (i!=17) frames[i].beacons[2].target={{0,0,i==15 ? -3. : -10.},0.7};
     }
+    Navigation lunar;
+    lunar.clock.toggle();
+    const auto rock=lunar.frame().beacons[2].target.center;
+    lunar.controls.tap={3,float(w*0.5-focal*rock.x/rock.z),float(h*0.5+focal*rock.y/rock.z)};
+    lunar.action(Controls::Action::Pick,layout);
+    lunar.action(Controls::Action::Focus,layout);
+    for (int i=0; i<150; ++i) lunar.update(1./60);
+    frames[18]=lunar.frame();
+    if (!frames[18].beacons[2].selected || !frames[18].hud.paused) return 1;
+    lunar.controls.hud.shiftDays=-1.25f;
+    lunar.update(0);
+    frames[19]=lunar.frame();
+    lunar.controls.hud.shiftDays=0;
+    lunar.clock.normal();
+    lunar.clock.slower();
+    lunar.clock.toggle();
+    lunar.update(0);
+    frames[20]=lunar.frame();
     // Fit the same horizontal projections in portrait.
     if (w<h) for (int i=12; i<15; ++i) frames[i].camera.fov=2*std::atan(0.18*2.22*h/w);
     planet::Stream terrain;
@@ -203,7 +221,7 @@ int main(int argc, char** argv) try {
         if (!frame.beacons[1].target.radius) continue;
         // Keep phone-level subdivision even for CTest's small readback:
         // coarse back faces can mask the hole when the front is clipped.
-        const double scale=i>=12 ? std::max(1.0,2000.0/w) : 1.0;
+        const double scale=i>=12 && i<15 ? std::max(1.0,2000.0/w) : 1.0;
         do {
             planet::prepare(terrain,frame,w*scale,h*scale);
             std::this_thread::yield();
@@ -216,10 +234,11 @@ int main(int argc, char** argv) try {
     if (argc >= 2) {
         const bool selectionStrip = argc == 4 && std::string_view(argv[3]) == "selection";
         const bool transit = argc == 4 && std::string_view(argv[3]) == "transit";
+        const bool lunarStrip = argc == 4 && std::string_view(argv[3]) == "moon";
         auto* file = std::fopen(argv[1], "wb");
         if (!file) return 1;
-        const size_t start=transit ? 12 : selectionStrip ? 10 : 2;
-        const size_t end=transit ? 15 : selectionStrip ? 12 : 6;
+        const size_t start=lunarStrip ? 18 : transit ? 12 : selectionStrip ? 10 : 2;
+        const size_t end=lunarStrip ? 21 : transit ? 15 : selectionStrip ? 12 : 6;
         for (size_t i=start; i<end; ++i) {
             auto image = scene.render(stars, frames[i]);
             if (std::fwrite(image.data(), 1, image.size(), file) != image.size()) return 1;
@@ -253,6 +272,16 @@ int main(int argc, char** argv) try {
     if (scene.render(stars,frames[16])!=isolated || foreground==isolated) return 1;
     const auto mid=4*(w*(h/2)+w/2);
     if (foreground[mid]<10 || foreground[mid]>75 || isolated[mid]<150) return 1;
+    auto lunarPaused=scene.render(stars,frames[18]);
+    const auto lunarSlow=scene.render(stars,frames[20]);
+    int changed=0;
+    for (size_t i=0; i<lunarPaused.size(); i+=4) {
+        if (lunarPaused[i]==lunarSlow[i]) continue;
+        if (i/(w*4)>layout.timeY+layout.unit) return 1;
+        ++changed;
+    }
+    std::printf("Time bar changed %d pixels\n",changed);
+    if (changed<20 || lunarPaused[mid]<10) return 1;
     auto first = scene.render(stars, frames[0]);
     Frame bare=frames[4];
     bare.beacons[2]={};
