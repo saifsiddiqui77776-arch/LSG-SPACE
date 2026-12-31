@@ -103,7 +103,7 @@ struct Offscreen {
 }
 
 int main(int argc, char** argv) try {
-    if (argc == 3) {
+    if (argc >= 3) {
         if (std::string_view(argv[2]) == "portrait") { w = 720; h = 1280; }
         else if (std::string_view(argv[2]) == "landscape") { w = 1600; h = 720; }
         else return 1;
@@ -116,7 +116,7 @@ int main(int argc, char** argv) try {
     stars.prepareTarget({w,h});
     scene.target.init(scene.vk.device, stars, scene.image, format, {w,h});
     Navigation nav;
-    std::array<Frame,10> frames{};
+    std::array<Frame,12> frames{};
     frames[1].camera.orientation = Quat::fromAxisAngle({0,1,0}, -0.7);
     frames[2] = nav.frame();
     nav.camera.pan(0.1,0.02);
@@ -137,17 +137,43 @@ int main(int argc, char** argv) try {
     frames[7].exposure = 0.25f;
     frames[8].exposure = 4.f;
     frames[9].beacons[0].target = {{0,0,-3},1};
+    Navigation selection;
+    const auto blue = selection.frame().beacons[1].target.center;
+    const double focal = h/(2*std::tan(selection.frame().camera.fov/2));
+    selection.controls.tap = {1,float(w*0.5-focal*blue.x/blue.z),float(h*0.5+focal*blue.y/blue.z)};
+    selection.action(Controls::Action::Pick,layout);
+    selection.update(0);
+    frames[10] = selection.frame();
+    for (int i=0; i<840; ++i) selection.update(1./60);
+    frames[11] = selection.frame();
+    for (int i : {10,11}) {
+        if (!frames[i].beacons[1].selected || frames[i].hud.mode != Camera::Mode::Free) return 1;
+    }
     if (argc >= 2) {
-        // Optional raw RGBA strip for visual inspection of the navigation states.
+        // Optional fourth argument selects the two views 14 seconds apart.
+        const bool selectionStrip = argc == 4 && std::string_view(argv[3]) == "selection";
         auto* file = std::fopen(argv[1], "wb");
         if (!file) return 1;
-        for (size_t i = 2; i < 6; ++i) {
+        for (size_t i = selectionStrip ? 10 : 2; i < (selectionStrip ? 12 : 6); ++i) {
             auto image = scene.render(stars, frames[i]);
             if (std::fwrite(image.data(), 1, image.size(), file) != image.size()) return 1;
         }
         if (std::fclose(file)) return 1;
     }
     auto first = scene.render(stars, frames[0]);
+    // Compare the actual star disc, excluding the moving blue target and halo.
+    const auto sun = frames[10].beacons[0].target.center;
+    const int cx = int(w*0.5-focal*sun.x/sun.z), cy = int(h*0.5+focal*sun.y/sun.z);
+    const int radius = int(0.03*focal);
+    const auto selected = scene.render(stars,frames[10]);
+    const auto later = scene.render(stars,frames[11]);
+    if (selected == later || selected == scene.render(stars,frames[2])) return 1;
+    for (int y=cy-radius; y<=cy+radius; ++y) {
+        for (int x=cx-radius; x<=cx+radius; ++x) {
+            const auto p = 4*(y*w+x);
+            for (int c=0; c<3; ++c) if (selected[p+c] != later[p+c]) return 1;
+        }
+    }
     if (first == scene.render(stars, frames[1]) || first != scene.render(stars, frames[0])) return 1;
     Frame translated;
     translated.camera.position = {1e21,-1e21,500};

@@ -13,7 +13,7 @@
   <a href="ROADMAP.md">Roadmap</a>
 </p>
 
-**LSG SPACE** is a 3D universe explorer for Android built with a custom C++ engine. Drag to look around a sky of up to 6,000 stars, pinch to zoom and use the joystick to fly. Tap the amber star or blue sphere to orbit it. See the [camera controls](Docs/CameraScene.md#try-the-controls) for tracking, surface movement and reset.
+**LSG SPACE** is a 3D universe explorer for Android built with a custom C++ engine. Drag to look around a sky of up to 6,000 stars, pinch to zoom and use the joystick to fly. Tap the amber star or blue sphere to select it. Press the crosshair to follow it, then drag to orbit. See the [camera controls](Docs/CameraScene.md#try-the-controls) for tracking, surface movement and reset.
 
 ![A Vulkan frame with a glowing amber star and blue navigation target against a galactic dust lane](Docs/images/phase4.webp)
 

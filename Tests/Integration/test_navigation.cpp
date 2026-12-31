@@ -4,7 +4,58 @@
 using namespace lsg;
 #define CHECK(x) do { if (!(x)) { std::printf("FAIL line %d: %s\n", __LINE__, #x); return 1; } } while (0)
 
+// Replay the phone report over a full revolution. The selection ring should
+// move with the blue target while the star stays at its original screen point.
+static int selectionTest(Layout layout) {
+    Navigation nav, untouched;
+    const auto& frame = nav.frame();
+    auto tap = [&](Finger p) {
+        nav.controls.down(nav.camera,layout,p,0);
+        nav.action(nav.controls.up(nav.camera,layout,p,0.1),layout);
+        nav.update(0);
+    };
+    auto project = [&](int i) {
+        const auto v = frame.camera.toView(frame.beacons[i].target.center);
+        const double scale = layout.height / (-2*v.z*std::tan(frame.camera.fov/2));
+        return Finger{2,float(layout.width/2+scale*v.x),float(layout.height/2-scale*v.y)};
+    };
+    const auto sun = project(0), blue = project(1);
+    const Finger focus{3,layout.focus.x,layout.focus.y};
+    CHECK(!frame.beacons[0].selected && !frame.beacons[1].selected);
+    tap(blue);
+    CHECK(frame.beacons[1].selected && frame.hud.mode == Camera::Mode::Free);
+    bool crossed = false;
+    for (int i=0; i<1800; ++i) {
+        nav.update(1./60);
+        untouched.update(1./60);
+        CHECK(frame.beacons[1].selected && !frame.beacons[0].selected);
+        CHECK(frame.camera.position.length() == 0);
+        CHECK(project(0).x == sun.x && project(0).y == sun.y);
+        CHECK((frame.beacons[1].target.center-untouched.frame().beacons[1].target.center).length() < 1e-10);
+        crossed |= project(1).x < sun.x;
+    }
+    CHECK(crossed && project(1).x > sun.x);
+    tap(focus);
+    for (int i=0; i<120; ++i) nav.update(1./60);
+    CHECK(frame.hud.mode == Camera::Mode::Orbit && frame.beacons[1].selected);
+    const auto position = frame.camera.position;
+    tap(project(0));
+    nav.update(0.1);
+    CHECK(frame.hud.mode == Camera::Mode::Free && frame.beacons[0].selected);
+    CHECK((frame.camera.position-position).length() < 1e-10);
+    tap(focus);
+    for (int i=0; i<120; ++i) nav.update(1./60);
+    CHECK(frame.hud.mode == Camera::Mode::Orbit && frame.beacons[0].selected);
+    tap(focus);
+    CHECK(frame.hud.mode == Camera::Mode::Free && frame.beacons[0].selected);
+    tap({3,layout.reset.x,layout.reset.y});
+    CHECK(!frame.beacons[0].selected && !frame.beacons[1].selected);
+    return 0;
+}
+
 int main() {
+    CHECK(selectionTest({2000,900}) == 0);
+    CHECK(selectionTest({1080,1920}) == 0);
     Navigation nav;
     auto& c = nav.controls;
     auto& camera = nav.camera;

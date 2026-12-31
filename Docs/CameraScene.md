@@ -11,10 +11,10 @@ The smaller blue navigation sphere moves around the amber target. In [Phase 4](S
 | Slide two fingers together | Pan in the view plane. Panning releases an orbit lock. |
 | Lower-left stick | Fly forward/back and strafe. You can look with a second finger. In orbit, move closer/farther and turn around the target. |
 | Chevrons | Cycle movement speed: normal → fast → slow. The lit arrows show the setting. |
-| Tap a sphere | Center it and follow its motion. Drag to orbit. |
-| Crosshair | Track the last selected sphere (initially blue) or release tracking. Blue indicates tracking. |
+| Tap a sphere | Select it with a ring and release any camera lock. The view stays where it is. The blue sphere continues around the amber star. |
+| Crosshair | Center and follow the selected object (defaults to blue). Drag to orbit. Tap the crosshair again to release tracking and keep the ring. Blue indicates active tracking. |
 | Hold crosshair for at least 0.55 seconds, then release while in orbit | Descend to a fixed height above the sphere. Green indicates surface mode. Look down to see surface detail. Use the stick to move over the surface. |
-| Circular arrow | Reset position, view and zoom. The reference motion continues and the speed setting is retained. |
+| Circular arrow | Clear the selection and reset position, view and zoom. The reference motion continues and the speed setting is retained. |
 
 ## Design
 

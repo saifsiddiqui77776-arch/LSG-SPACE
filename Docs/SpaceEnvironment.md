@@ -2,7 +2,7 @@
 
 ![Vulkan view of the warm star and blue navigation target in front of a tilted dust lane](images/phase4.webp)
 
-The picture is an offscreen Vulkan capture at 1600 × 720 on Mali-G57 MC2. The sky and both nearby targets are fictional. Tap the amber star to track it, push the stick forward to approach, then drag to orbit. The blue sphere retains its grid for movement checks. See [controls](CameraScene.md#try-the-controls).
+The picture is an offscreen Vulkan capture at 1600 × 720 on Mali-G57 MC2. The sky and both nearby targets are fictional. Tap the amber star to select it, press the crosshair to track it, push the stick forward to approach, then drag to orbit. The blue sphere retains its grid for movement checks. See [controls](CameraScene.md#try-the-controls).
 
 ## What the renderer draws
 
@@ -36,3 +36,9 @@ Local results for `fa1b02c`:
 - Mali-G57 MC2, Vulkan and ES 3.2: ten poses/settings per resolution, including a close-up, background alone and exposures 0.25, 1 and 4. At 320 × 180, at most 3 of 172,800 RGB samples per frame differed by more than 8/255. At 1600 × 720 and 720 × 1280, zero samples exceeded that threshold. The tests also checked repeatability, above-unit highlights, unchanged controls under exposure changes and a forced direct GLES draw.
 - Each backend presented six frames at each of 320 × 240, 480 × 240 and 320 × 240 through Android ImageReader. This exercises resize and reattachment; the Vulkan run also drops the CPU cache.
 - Still to verify on the installed APK: smooth swipe and zoom, selection and approach, rotation, and Home/resume. The offscreen comparisons do not measure sustained FPS, battery use or thermal performance. Other GPUs and actual unsupported-float hardware remain untested.
+
+### Selection regression after phone feedback
+
+On `14184b9` a tap started camera tracking. Following the blue sphere put it at the center of the screen, making the star appear to orbit it. A tap now selects without following. The crosshair explicitly enables that moving view. The scripted motion is unchanged.
+
+The navigation test reproduced the automatic lock before the fix. It now compares 1,800 frames with and without selection at both 2000 × 900 and 1080 × 1920. The projected star stays fixed as the selected sphere completes a revolution. The GPU test compares the star's central pixels immediately after selection and 14 simulated seconds later. To save those two Vulkan frames use `build-graphics/test_gpu selected.rgba landscape selection` with the preload above.
