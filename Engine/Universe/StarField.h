@@ -5,6 +5,7 @@
 #include <span>
 #include <vector>
 #include "Universe/Sky.h"
+#include "Universe/Stellar.h"
 
 namespace lsg {
 struct Star { float x, y, z, r, g, b, size; };
@@ -28,29 +29,33 @@ inline float relativeFlux(float magnitude) {
     return std::pow(10.f, -0.4f*(magnitude-4.f));
 }
 
-// Synthetic apparent magnitudes, with many faint sources and a few bright ones.
-// Draw each record independently so smaller cache tiers preserve the prefix.
-inline void fillStarField(uint32_t seed, std::span<Star> out) {
-    uint32_t s = seed ? seed : 1;
-    auto rnd = [&s] {  // xorshift32, value in [0,1)
-        s ^= s << 13; s ^= s >> 17; s ^= s << 5;
-        return (s >> 8) * (1.0f / 16777216.0f);
-    };
+// Mix a nearby volume with distant galactic sites. Compress apparent flux so
+// unresolved distant populations remain visible at small mobile resolutions.
+inline void fillStarField(const universe::Galaxy& g,Vec3d observer,std::span<Star> out) {
+    uint32_t index=0;
     for (auto& star : out) {
-        const float longitude = 6.2831853f*rnd();
-        float y = 2*rnd()-1;
-        // A uniform sphere plus an overdensity along the same plane as the dust.
-        if (rnd() < .39f) y = (y+rnd()+rnd()-1)*.135f;
-        const float q = std::sqrt(1-y*y);
-        const Vec3d p = sky::toWorld({q*std::sin(longitude),y,-q*std::cos(longitude)})*50;
-        const float t = rnd();
-        const auto tint = stellarTint(2900 + 5300*t + 13400*std::pow(t,9.f));
-        const float brightness = std::pow(rnd(),4.f);
+        ++index;
+        const auto source=universe::stellar(g,index);
+        universe::Random r{universe::mix(source.seed+1)};
+        auto delta=g.site(index).pc-observer;
+        if (r.unit()<.71 || delta.length()<1e-6) delta=r.ball()*90;
+        if (delta.length()<1e-6) delta={0,0,-1};
+        const double distance=delta.length();
+        const Vec3d p=sky::toWorld(delta)*(50/distance);
+        const auto tint=stellarTint(float(source.kelvin));
+        const double fluxAtTenPc=100*source.luminositySolar/(distance*distance);
+        const double factor=std::clamp(.57+.075*std::log10(fluxAtTenPc),.05,1.);
+        const float brightness=std::min(1.f,float(std::pow(r.unit(),3)*(.45+factor)));
         const float magnitude = 6.45f - 5.25f*brightness;
         const float flux = relativeFlux(magnitude);
         star = {float(p.x),float(p.y),float(p.z),float(tint.x)*flux,float(tint.y)*flux,
                 float(tint.z)*flux,1.55f+2.85f*brightness};
     }
+}
+
+inline void fillStarField(uint32_t seed, std::span<Star> out) {
+    const auto g=universe::galaxy(seed,0);
+    fillStarField(g,Vec3d{-.23,0,.49}*g.radiusPc,out);
 }
 
 inline std::vector<Star> makeStarField(uint32_t seed, int count) {
