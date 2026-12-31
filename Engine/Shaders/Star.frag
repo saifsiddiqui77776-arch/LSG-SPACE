@@ -11,8 +11,19 @@ in vec2 offset;
 flat in vec2 style;
 flat in vec4 body;
 flat in vec4 rotation;
+uniform highp sampler2D sceneColor;
+uniform float directExposure;
 #endif
 layout(location=0) out vec4 pixel;
+#ifdef LSG_DISPLAY
+layout(input_attachment_index=0,set=0,binding=0) uniform subpassInput sceneColor;
+#endif
+
+// Exposure, channel-wise Reinhard compression and a gamma-2 display approximation.
+vec3 displayColor(vec3 radiance, float exposure) {
+    vec3 x = clamp(radiance,0.0,65504.0)*exposure;
+    return sqrt(x/(1.0+x));
+}
 
 // Smooth value noise. Hash four lattice corners in parallel. Keep inputs in
 // world directions so the sky has no longitude seam and never scrolls on pan.
@@ -59,13 +70,13 @@ vec3 photosphere(vec3 n, float facing) {
     float granules = cloud(q*86.0+cells*3.0) + cloud(p*152.0)*0.5;
     float spots = smoothstep(0.72,0.88,cells+0.04*granules);
     float energy = (0.54+0.46*facing)*(0.38+0.60*cells+0.43*granules)*(1.0-0.91*spots);
-    return mix(vec3(1.22,0.26,0.022),vec3(2.5,1.14,0.31),energy)*energy;
+    return mix(vec3(1.22,0.16,0.012),vec3(5.5,1.35,0.14),energy)*energy;
 }
 
 vec3 pointLight() {
     float r2 = dot(offset,offset);
     float core = exp2(-4.6*r2);
-    float glow = 0.032*exp2(-0.37*r2) + 0.004*exp2(-0.13*r2);
+    float glow = 0.024*exp2(-0.92*r2) + 0.0025*exp2(-0.21*r2);
     return tint*(core + style.y*glow*(1.0-smoothstep(16.0,25.0,r2)));
 }
 
@@ -90,7 +101,7 @@ vec4 beacon() {
             glow *= (1.0+1.5*rays);
         }
         float ring = body.w * (1.0-smoothstep(0.015,0.045,abs(d-1.35)));
-        return vec4(hue*glow + vec3(0.54,0.86,1.0)*ring*distanceScale,0.0);
+        return vec4(2.0*hue*hue*glow*glow + vec3(0.42,1.8,4.0)*ring*distanceScale,0.0);
     }
     float facing = sqrt(max(0.0,1.0-d*d));
     vec3 n = closest-ray*facing;
@@ -103,7 +114,7 @@ vec4 beacon() {
     float rim = pow(1.0-facing,3.0);
     float key = max(0.0,dot(local,vec3(-0.57,0.72,0.39)));
     vec3 color = hue*(0.19+0.68*key+0.9*rim+0.24*grid)+vec3(0.04,0.05,0.09)+0.28*rim;
-    return vec4(color,1.0);
+    return vec4(color*color*1.7,1.0);
 }
 
 float ink(float distanceToLine) { return 1.0-smoothstep(0.032,0.061,distanceToLine); }
@@ -141,8 +152,26 @@ vec4 control() {
 }
 
 void main() {
-    if (style.x < 0.0) pixel = vec4(skyLight(normalize(tint)),1.0);
-    else if (style.x == 0.0) pixel = vec4(pointLight(), 0.0);
-    else if (style.x < 3.0) pixel = beacon();
+#ifdef LSG_DISPLAY
+    if (style.x == 8.0) pixel = vec4(displayColor(subpassLoad(sceneColor).rgb,style.y),1.0);
     else pixel = control();
+#else
+#ifndef LSG_VULKAN
+    if (style.x == 8.0) {
+        vec3 hdr = texelFetch(sceneColor,ivec2(gl_FragCoord.xy),0).rgb;
+        pixel = vec4(displayColor(hdr,style.y),1.0);
+        return;
+    }
+    if (style.x >= 3.0) { pixel = control(); return; }
+#endif
+    if (style.x < 0.0) {
+        vec3 sky = skyLight(normalize(tint));
+        pixel = vec4(sky*sky,1.0);
+    }
+    else if (style.x == 0.0) pixel = vec4(pointLight(), 0.0);
+    else pixel = beacon();
+#ifndef LSG_VULKAN
+    if (directExposure > 0.0) pixel.rgb = displayColor(pixel.rgb,directExposure);
+#endif
+#endif
 }

@@ -31,7 +31,7 @@ void main() {
         float peak = max(color.r,max(color.g,color.b));
         float halo = smoothstep(0.4,6.0,peak);
         float scale = clamp(1.0/(max(params.x,params.y)*800.0),0.80,1.65);
-        float radius = 1.4+3.6*halo;
+        float radius = 1.4+3.6*sqrt(halo);
         float width = max(1.65,diameter*scale);
         clip.xy += offset * radius * width * params.xy * clip.w;
         offset *= radius;

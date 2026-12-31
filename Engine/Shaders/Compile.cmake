@@ -23,5 +23,14 @@ function(lsg_shaders target)
       DEPENDS "${dir}/Star.${stage}" "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/Embed.cmake" VERBATIM)
     target_sources(${target} PRIVATE "${dir}/${stage}.vk.inc")
   endforeach()
+  # Vulkan's second subpass reads the first color attachment at the same pixel.
+  # GLES uses a texture and the same fragment source in a single linked program.
+  file(READ "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/Star.frag" text)
+  file(CONFIGURE OUTPUT "${dir}/Display.frag" CONTENT "#version 450\n#define LSG_VULKAN 1\n#define LSG_DISPLAY 1\n@text@" @ONLY)
+  add_custom_command(OUTPUT "${dir}/display.vk.inc"
+    COMMAND ${compiler} "${dir}/Display.frag" -o "${dir}/display.spv"
+    COMMAND ${CMAKE_COMMAND} -Dfile=${dir}/display -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/Embed.cmake"
+    DEPENDS "${dir}/Display.frag" "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/Embed.cmake" VERBATIM)
+  target_sources(${target} PRIVATE "${dir}/display.vk.inc")
   target_include_directories(${target} PRIVATE "${dir}")
 endfunction()

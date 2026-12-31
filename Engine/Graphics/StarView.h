@@ -32,12 +32,10 @@ inline StarView starView(Api api, uint32_t width, uint32_t height, const CameraP
     return {projection * rotation, 1.f / width, 1.f / height};
 }
 
-// Sky, distant-to-near navigation spheres, then screen-space controls. Both
-// backends submit the same quads and interpret the same top-left pixel layout.
+// Radiance pass: sky, additive stars, then distant-to-near navigation spheres.
 template<class Draw>
 void drawScene(Api api, uint32_t width, uint32_t height, const Frame& frame, Draw draw) {
     auto view = starView(api,width,height,frame.camera);
-    const Layout layout{float(width),float(height)};
     const auto center = [&](int i) { return frame.camera.toView(frame.beacons[i].target.center); };
     const int first = center(0).length() > center(1).length() ? 0 : 1;
     const double focal = height / (2*std::tan(frame.camera.fov/2));
@@ -57,7 +55,7 @@ void drawScene(Api api, uint32_t width, uint32_t height, const Frame& frame, Dra
             column += 4;
         }
         draw(skyView);
-        draw(view);
+        if (frame.showStars) draw(view);
     }
     for (int i : {first, 1-first}) {
         const auto& light = frame.beacons[i];
@@ -83,7 +81,19 @@ void drawScene(Api api, uint32_t width, uint32_t height, const Frame& frame, Dra
         view.state = float(focal);
         draw(view);
     }
+}
+
+// The lower capability ES path maps each layer directly, skipping the resolve.
+// Controls always use display colors, independent of the scene exposure.
+template<class Draw>
+void drawDisplay(uint32_t width, uint32_t height, const Frame& frame, bool resolve, Draw draw) {
+    StarView view{Mat4::identity(),1.f/width,1.f/height,8,frame.safeExposure()};
+    if (resolve) {
+        view.rect = {width*0.5f,height*0.5f,width*0.5f,height*0.5f};
+        draw(view);
+    }
     if (!frame.showControls) return;
+    const Layout layout{float(width),float(height)};
     auto control = [&](Circle c, float kind, float state = 0) {
         view.kind = kind;
         view.state = state;

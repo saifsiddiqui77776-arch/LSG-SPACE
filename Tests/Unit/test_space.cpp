@@ -52,6 +52,20 @@ int main() {
         frame.showSky = false;
         render();
         CHECK(passes.empty());
+        frame.exposure = NAN;
+        CHECK(frame.safeExposure()==1);
+        frame.exposure = -5;
+        CHECK(frame.safeExposure()==0.0625f);
+        frame.exposure = 100;
+        frame.showControls = true;
+        auto display = [&](bool hdr) {
+            passes.clear();
+            drawDisplay(720,1280,frame,hdr,[&](const auto& view){ passes.push_back(view); });
+        };
+        display(true);
+        CHECK(passes.size()==6 && passes[0].kind==8 && passes[0].state==16 && passes[1].kind==3);
+        display(false);
+        CHECK(passes.size()==5 && passes[0].kind==3);
     }
     return failures ? 1 : 0;
 }
