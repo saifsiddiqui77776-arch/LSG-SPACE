@@ -41,3 +41,11 @@ build-phase5/test_gpu build-phase5/tall.rgba portrait
 - The raw files contain four Vulkan RGBA8 frames: wide view, pan/zoom, focused planet and surface. The image above is the third landscape frame encoded as WebP. The test zooms before focusing; a fresh launch uses a wider field of view.
 
 The GPU suite runs outside the installed NativeActivity. Still to confirm on the APK: orbit and surface controls, LOD changes during travel, rotation and Home/resume. Sustained frame rate, thermal load, other GPUs and actual low-memory notifications were not measured.
+
+### Off-axis clipping reported on the first APK
+
+Three landscape screenshots of `68c9f56` showed the background through the planet with the star selected and tracking off. The terrain shader used radial distance to place the near plane. Away from the optical axis that distance exceeds camera-space depth, clipping the front of the mesh. Back faces could cover the hole at coarse LOD. The near plane now uses the center's forward depth `-sphere.z`, keeping the existing 1.05-radius margin for peaks. No change to orbital motion, lighting, selection or LOD was required.
+
+With the preload above, `build-phase5/test_gpu build-phase5/after.rgba phone transit` saves three 2000 × 900 Vulkan frames approximating the report. The test also renders the planet alone on black at coarse and refined LOD in both APIs. It checks independent ray intersections with a sphere of 97% of sea-level radius to allow for the faceted silhouette. The small CTest run requests phone-level subdivision to exercise the same failure.
+
+Before the fix, the two nearer refined views had 40,924 of 65,996 and 48,851 of 74,210 uncovered pixels respectively on both APIs. The new default GPU test also failed on the old shader. After the fix all 13 local suites passed. The three poses at both LODs had zero uncovered samples on Vulkan and GLES at 2000 × 900, 1600 × 720 and 720 × 1280. The full scene comparison now includes 15 frames per size. The first pose illustrates why a coverage test alone cannot detect every incorrectly visible back face.

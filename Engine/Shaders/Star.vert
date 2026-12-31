@@ -30,7 +30,9 @@ void main() {
         // Convert object-space displacement to camera coordinates. Distances
         // are in sea-level radii, after double precision origin subtraction.
         vec3 v = position + 2.0*cross(spin.xyz,cross(spin.xyz,position)-spin.w*position) + sphere.xyz;
-        float nearZ = max(0.002,length(sphere.xyz)-1.05);
+        // Clip planes are perpendicular to camera -Z. Radial distance
+        // overestimates depth off axis and slices away the front hemisphere.
+        float nearZ = max(0.002,-sphere.z-1.05);
         float farZ = nearZ+2.2;
         float depth = (-v.z-nearZ)*farZ/(farZ-nearZ);
         vec2 xy = v.xy*params.xy*2.0*style.y;
