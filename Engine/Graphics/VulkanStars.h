@@ -15,19 +15,21 @@ public:
     void prepareTarget(VkExtent2D extent);
     void releaseTarget();
     void record(VkCommandBuffer commands, VkFramebuffer target, VkExtent2D extent,
-                const Frame& frame) const;
+                const Frame& frame);
     VkRenderPass pass{};
-    VkImageView hdrView{};
+    VkImageView hdrView{},depthView{};
 private:
-    void makePipeline(bool display);
+    void makePipeline(bool display,bool terrain=false);
     VulkanDevice& vk_;
     VkPipelineLayout layout_{}, displayLayout_{};
-    VkPipeline pipeline_{}, displayPipeline_{};
+    VkPipeline pipeline_{}, displayPipeline_{},planetPipeline_{};
     VkDescriptorSetLayout inputLayout_{};
     VkDescriptorPool pool_{};
     VkDescriptorSet input_{};
-    VkImage hdr_{};
-    VkDeviceMemory hdrMemory_{};
+    VkImage hdr_{},depth_{};
+    VkDeviceMemory hdrMemory_{},depthMemory_{};
+    VkDeviceSize indexOffset_{},vertexOffset_{};
+    std::weak_ptr<const planet::Mesh> uploaded_;
     VkDeviceMemory memory_{};
     VkBuffer buffer_{};
     uint32_t count_{};

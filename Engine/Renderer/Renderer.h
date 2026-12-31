@@ -2,6 +2,7 @@
 #include "Graphics/Backend.h"
 #include "Graphics/Presentation.h"
 #include "Universe/StarFieldCache.h"
+#include "Planet/Stream.h"
 
 namespace lsg {
 class Renderer {
@@ -20,6 +21,7 @@ private:
     Recovery recovery_;
     ANativeWindow* window_{};
     std::unique_ptr<Backend> backend_;
+    std::unique_ptr<planet::Stream> terrain_;
     StarFieldCache starCache_{256 * 1024};
 };
 }

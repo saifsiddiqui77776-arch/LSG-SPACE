@@ -4,6 +4,7 @@
 #include "Graphics/VulkanStars.h"
 #include "Graphics/GlesBackend.h"
 #include "WindowTest.h"
+#include "Planet/Prepare.h"
 
 using namespace lsg;
 namespace {
@@ -146,6 +147,15 @@ int main(int argc, char** argv) try {
     frames[10] = selection.frame();
     for (int i=0; i<840; ++i) selection.update(1./60);
     frames[11] = selection.frame();
+    planet::Stream terrain;
+    for (auto& frame:frames) {
+        if (!frame.beacons[1].target.radius) continue;
+        do {
+            planet::prepare(terrain,frame,w,h);
+            std::this_thread::yield();
+        } while (terrain.pending());
+    }
+    if (!frames[4].terrain || frames[4].terrain->size()<=6 || frames[5].terrain->empty()) return 1;
     for (int i : {10,11}) {
         if (!frames[i].beacons[1].selected || frames[i].hud.mode != Camera::Mode::Free) return 1;
     }
@@ -161,6 +171,19 @@ int main(int argc, char** argv) try {
         if (std::fclose(file)) return 1;
     }
     auto first = scene.render(stars, frames[0]);
+    Frame bare=frames[4];
+    bare.showSky=bare.showControls=false;
+    bare.beacons[1].selected=false;
+    auto atmosphere=scene.render(stars,bare);
+    bare.atmosphere=false;
+    auto ground=scene.render(stars,bare);
+    int halo=0, covered=0;
+    for (size_t i=0; i<ground.size(); i+=4) {
+        halo+=ground[i+2]==0 && atmosphere[i+2]>30;
+        covered+=ground[i+2]>0;
+    }
+    std::printf("Terrain and atmosphere-only pixels: %d, %d\n",covered,halo);
+    if (halo<50 || covered<int(w*h/10)) return 1;
     // Compare the actual star disc, excluding the moving blue target and halo.
     const auto sun = frames[10].beacons[0].target.center;
     const int cx = int(w*0.5-focal*sun.x/sun.z), cy = int(h*0.5+focal*sun.y/sun.z);

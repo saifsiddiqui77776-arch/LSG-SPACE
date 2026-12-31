@@ -28,7 +28,8 @@ public:
             beacon = {};
             if (!transform || !scene_.active(id)) continue;
             beacon.target = {transform->position, transform->scale * scene_.find(id)->object.radius};
-            beacon.orientation = transform->rotation;
+            // Keep the surface fixed while the demo pivot moves the center.
+            beacon.orientation = i==1 ? Quat::fromAxisAngle({0,0,1},0.32) : transform->rotation;
             beacon.selected = selected_ == id;
             if (beacon.selected && camera.mode() != Camera::Mode::Free) tracked = &beacon.target;
         }
@@ -88,14 +89,15 @@ public:
 
 private:
     void track(size_t index) {
-        if (camera.focus(frame_.beacons[index].target)) selected_ = lights_[index];
+        const auto target=frame_.beacons[index].target;
+        if (camera.focus(target,index==1 ? 3.6*target.radius : 0)) selected_ = lights_[index];
     }
     Scene scene_;
     ObjectId space_ = scene_.create();
     ObjectId sky_ = scene_.create(space_, {Kind::Sky,"Sky"});
     ObjectId primary_ = scene_.create(space_, {Kind::Beacon,"Amber",0.52});
     ObjectId pivot_ = scene_.create(primary_);
-    std::array<ObjectId,2> lights_{primary_, scene_.create(pivot_, {Kind::Beacon,"Ice",0.23})};
+    std::array<ObjectId,2> lights_{primary_, scene_.create(pivot_, {Kind::Beacon,"Pelagos",0.38})};
     ObjectId selected_ = 0; // No ring; Focus still defaults to the blue target.
     double phase_ = 0;
     Frame frame_;

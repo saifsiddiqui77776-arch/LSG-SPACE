@@ -28,6 +28,7 @@ struct Vertex {
     Vec3d point() const { return {x,y,z}; }
 };
 using Tile = std::array<Vertex,side*side + 4*side>;
+using Mesh = std::vector<Tile>;
 inline constexpr int indicesPerTile = 6*cells*(cells+4);
 static_assert(maxTiles*Tile{}.size() <= 65536);
 

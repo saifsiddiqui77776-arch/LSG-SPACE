@@ -26,7 +26,25 @@ void main() {
     style = params.zw;
     body = sphere;
     rotation = spin;
-    if (style.x == 0.0) {
+    if (style.x == 9.0) {
+        // Convert object-space displacement to camera coordinates. Distances
+        // are in sea-level radii, after double precision origin subtraction.
+        vec3 v = position + 2.0*cross(spin.xyz,cross(spin.xyz,position)-spin.w*position) + sphere.xyz;
+        float nearZ = max(0.002,length(sphere.xyz)-1.05);
+        float farZ = nearZ+2.2;
+        float depth = (-v.z-nearZ)*farZ/(farZ-nearZ);
+        vec2 xy = v.xy*params.xy*2.0*style.y;
+#ifdef LSG_VULKAN
+        xy.y = -xy.y;
+#else
+        depth = 2.0*depth+v.z;
+#endif
+        gl_Position = vec4(xy,depth,-v.z);
+        tint = position;
+        offset = vec2(diameter,0.0); // signed elevation in the fourth float
+        body = rect;
+        rotation = vec4(-sphere.xyz-2.0*cross(spin.xyz,cross(spin.xyz,sphere.xyz)+spin.w*sphere.xyz),mvp[3].w);
+    } else if (style.x == 0.0) {
         vec4 clip = mvp * vec4(position, 1.0);
         float peak = max(color.r,max(color.g,color.b));
         float halo = smoothstep(0.4,6.0,peak);
@@ -43,6 +61,7 @@ void main() {
         vec2 ndc = 2.0 * point * params.xy - 1.0;
         tint = vec3(ndc * vec2(0.5,-0.5) / params.xy, -style.y);
         if (style.x < 0.0) tint = mat3(mvp) * tint;
+        if (style.x == 2.0) rotation = mvp[3];
 #ifndef LSG_VULKAN
         ndc.y = -ndc.y;
 #endif

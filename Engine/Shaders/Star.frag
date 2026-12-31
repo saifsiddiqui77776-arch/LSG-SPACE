@@ -80,7 +80,9 @@ vec3 pointLight() {
     return tint*(core + style.y*glow*(1.0-smoothstep(16.0,25.0,r2)));
 }
 
-// Synthetic reference spheres. Ray intersection keeps the horizon correct
+// PLANET_SHADER
+
+// Ray intersection keeps the horizon correct
 // when the camera is close enough for the center to leave the screen.
 vec4 beacon() {
     vec3 ray = normalize(tint);
@@ -88,7 +90,7 @@ vec4 beacon() {
     if (along <= 0.0) return vec4(0.0);
     vec3 closest = ray*along - body.xyz;
     float d = length(closest);
-    vec3 hue = style.x == 1.0 ? vec3(1.0,0.54,0.19) : vec3(0.19,0.68,1.0);
+    vec3 hue = vec3(1.0,0.54,0.19);
     if (d > 1.0) {
         float distanceScale = smoothstep(1.0,3.0,length(body.xyz));
         float decay = mix(92.0,5.0,distanceScale);
@@ -100,21 +102,21 @@ vec4 beacon() {
             float rays = cloud(p*17.0) + 0.5*cloud(p*51.0);
             glow *= (1.0+1.5*rays);
         }
-        float ring = body.w * (1.0-smoothstep(0.015,0.045,abs(d-1.35)));
-        return vec4(2.0*hue*hue*glow*glow + vec3(0.42,1.8,4.0)*ring*distanceScale,0.0);
+        float width = clamp(1.2*along/style.y,0.002,0.04);
+        float ring = body.w * (1.0-smoothstep(0.45*width,1.4*width,abs(d-1.15)));
+        vec3 halo = style.x==1.0 ? 2.0*hue*hue*glow*glow : vec3(0.0);
+#ifndef LSG_DISPLAY
+        if (style.x==2.0 && rotation.w>0.5 && d<1.065) {
+            float density = exp(-70.0*(d-1.0))*(1.0-smoothstep(1.03,1.065,d));
+            halo = airLight(dot(closest/d,rotation.xyz),dot(ray,rotation.xyz))*density;
+        }
+#endif
+        return vec4(halo + vec3(0.42,1.8,4.0)*ring*distanceScale,0.0);
     }
     float facing = sqrt(max(0.0,1.0-d*d));
     vec3 n = closest-ray*facing;
     vec3 local = n+2.0*cross(rotation.xyz,cross(rotation.xyz,n)+rotation.w*n);
-    if (style.x == 1.0) return vec4(photosphere(local,facing),1.0);
-    // A graticule gives the eye a fixed reference during orbit and surface travel.
-    vec2 uv = vec2(atan(local.z,local.x),asin(clamp(local.y,-1.0,1.0)))*3.81972;
-    vec2 lines = smoothstep(vec2(0.46),vec2(0.5),abs(fract(uv+0.5)-0.5));
-    float grid = max(lines.x,lines.y) * smoothstep(0.1,0.45,facing);
-    float rim = pow(1.0-facing,3.0);
-    float key = max(0.0,dot(local,vec3(-0.57,0.72,0.39)));
-    vec3 color = hue*(0.19+0.68*key+0.9*rim+0.24*grid)+vec3(0.04,0.05,0.09)+0.28*rim;
-    return vec4(color*color*1.7,1.0);
+    return style.x==1.0 ? vec4(photosphere(local,facing),1.0) : vec4(0.0);
 }
 
 float ink(float distanceToLine) { return 1.0-smoothstep(0.032,0.061,distanceToLine); }
@@ -162,13 +164,14 @@ void main() {
         pixel = vec4(displayColor(hdr,style.y),1.0);
         return;
     }
-    if (style.x >= 3.0) { pixel = control(); return; }
+    if (style.x >= 3.0 && style.x < 8.0) { pixel = control(); return; }
 #endif
     if (style.x < 0.0) {
         vec3 sky = skyLight(normalize(tint));
         pixel = vec4(sky*sky,1.0);
     }
     else if (style.x == 0.0) pixel = vec4(pointLight(), 0.0);
+    else if (style.x == 9.0) pixel = vec4(planetLight(),1.0);
     else pixel = beacon();
 #ifndef LSG_VULKAN
     if (directExposure > 0.0) pixel.rgb = displayColor(pixel.rgb,directExposure);

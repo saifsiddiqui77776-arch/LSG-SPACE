@@ -6,6 +6,7 @@
 
 namespace lsg {
 enum class Api { Vulkan, GLES };
+inline constexpr float planetPass=9;
 struct StarView {
     Mat4 mvp;
     float invWidth, invHeight, kind = 0, state = 0;
@@ -79,7 +80,24 @@ void drawScene(Api api, uint32_t width, uint32_t height, const Frame& frame, Dra
         view.sphere = {float(v.x/r),float(v.y/r),float(v.z/r),light.selected ? 1.f : 0.f};
         view.kind = float(i+1);
         view.state = float(focal);
-        draw(view);
+        if (i==0) {
+            draw(view);
+        } else {
+            // The same 128-byte block is reused for the indexed terrain pass.
+            // The star direction and camera position are both planet-local.
+            auto sun=center(0)-v;
+            sun=sun.length()>0 ? sun*(1/sun.length()) : Vec3d{0,0,1};
+            view.mvp.m[12]=float(sun.x);
+            view.mvp.m[13]=float(sun.y);
+            view.mvp.m[14]=float(sun.z);
+            view.mvp.m[15]=frame.atmosphere ? 1.f : 0.f;
+            draw(view);
+            if (!frame.terrain || frame.terrain->empty()) continue;
+            sun=spin.rotate(sun);
+            view.rect={float(sun.x),float(sun.y),float(sun.z),0};
+            view.kind=planetPass;
+            draw(view);
+        }
     }
 }
 

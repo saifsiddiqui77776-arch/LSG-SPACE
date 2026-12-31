@@ -53,7 +53,7 @@ public:
         stop();
         mode_ = Mode::Free;
     }
-    bool focus(Target target) {
+    bool focus(Target target,double approach = 0) {
         const Vec3d delta = target.center - position_;
         const double distance = delta.length();
         if (!std::isfinite(distance) || !std::isfinite(target.radius) || target.radius <= 0 ||
@@ -61,6 +61,7 @@ public:
         stop();
         center_ = target.center;
         distance_ = distance;
+        approach_ = approach>0 ? std::min(distance,approach) : distance;
         mode_ = Mode::Focus;
         return true;
     }
@@ -110,7 +111,12 @@ public:
             const double dy = pitch - look_.pitch;
             look_.yaw += float(dx * blend);
             look_.pitch += float(dy * blend);
-            if (std::abs(dx) + std::abs(dy) > 0.001) return;
+            if (distance_>approach_) {
+                const double previous=distance_;
+                distance_ += (approach_-distance_)*(-std::expm1(-7.5*dt));
+                position_=center_+(position_-center_)*(distance_/previous);
+            }
+            if (std::abs(dx) + std::abs(dy) > 0.001 || distance_>approach_+0.001*target->radius) return;
             look_.yaw = float(yaw);
             look_.pitch = float(pitch);
             mode_ = Mode::Orbit;
@@ -142,7 +148,7 @@ private:
     LookController look_;
     Quat basis_{};
     Vec3d position_{}, center_{}, stick_{}, velocity_{}, pendingPan_{};
-    double distance_ = 0, fov_ = 1.05, desiredFov_ = 1.05;
+    double distance_ = 0, approach_ = 0, fov_ = 1.05, desiredFov_ = 1.05;
     bool leveling_ = false;
 };
 } // namespace lsg

@@ -12,7 +12,6 @@ struct View {
     double error(Key k) const;
 };
 
-using Mesh = std::vector<Tile>;
 class Stream {
 public:
     static constexpr size_t capacity = 448, queueLimit = 24;

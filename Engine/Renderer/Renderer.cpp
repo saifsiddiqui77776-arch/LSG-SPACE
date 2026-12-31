@@ -1,5 +1,7 @@
 #include "Renderer/Renderer.h"
 #include "Core/Log.h"
+#include "Planet/Prepare.h"
+#include <android/native_window.h>
 
 namespace lsg {
 bool Renderer::init(ANativeWindow* window) {
@@ -48,13 +50,20 @@ bool Renderer::recover() {
 void Renderer::draw(const Frame& frame) {
     if (!ready()) return;
     try {
-        backend_->draw(frame);
+        if (!terrain_) terrain_=std::make_unique<planet::Stream>();
+        auto prepared=frame;
+        planet::prepare(*terrain_,prepared,ANativeWindow_getWidth(window_),ANativeWindow_getHeight(window_));
+        backend_->draw(prepared);
         recovery_.retried = false;
         return;
     } catch (const GraphicsError&) {
         LSG_ERROR("Graphics frame failed");
     } catch (const std::bad_alloc&) {
-        LSG_ERROR("Graphics resize allocation failed");
+        LSG_ERROR("Graphics frame allocation failed");
+        terrain_.reset();
+    } catch (const std::system_error& error) {
+        LSG_ERROR("Terrain worker failed: %s",error.what());
+        terrain_.reset();
     }
     if (recover()) attach();
 }
@@ -74,13 +83,15 @@ void Renderer::detach() {
 }
 
 void Renderer::trimMemory() {
+    if (terrain_) terrain_->trim();
     starCache_.clear();
     if (!window_) backend_.reset();
-    LSG_INFO("Cleared star cache");
+    LSG_INFO("Cleared star and terrain caches");
 }
 
 void Renderer::shutdown() {
     detach();
+    terrain_.reset();
     backend_.reset();
     starCache_.clear();
 }
