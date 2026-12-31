@@ -13,11 +13,11 @@
   <a href="ROADMAP.md">Roadmap</a>
 </p>
 
-**LSG SPACE** is a 3D universe explorer for Android built with a custom C++ engine. Drag to look around a sky of up to 6,000 stars, pinch to zoom and use the joystick to fly. Tap a gridded sphere to orbit it. See the [camera controls](Docs/CameraScene.md#try-the-controls) for tracking, surface movement and reset.
+**LSG SPACE** is a 3D universe explorer for Android built with a custom C++ engine. Drag to look around a sky of up to 6,000 stars, pinch to zoom and use the joystick to fly. Tap the amber star or blue sphere to orbit it. See the [camera controls](Docs/CameraScene.md#try-the-controls) for tracking, surface movement and reset.
 
-![A Vulkan frame showing blue and amber stars against the night sky](Docs/images/starfield.png)
+![A Vulkan frame with a glowing amber star and blue navigation target against a galactic dust lane](Docs/images/phase4.webp)
 
-*Phase 2 · A 1280 × 540 frame captured from the Vulkan renderer on a Mali-G57 MC2. The planet in the cover art is planned for a later phase.*
+*Phase 4 · A 1600 × 720 offscreen Vulkan frame on a Mali-G57 MC2. The planet in the cover art is planned for a later phase.*
 
 ## Try it on Android
 
@@ -35,7 +35,7 @@ These are development builds. If Android reports a signing conflict, uninstallin
 - **Two rendering paths.** [Vulkan and OpenGL ES](Engine/Graphics/) draw each star as a small camera-facing quad. Both use the same [shader sources](Engine/Shaders/) and the same touch input.
 - **A bounded cache.** The [renderer](Engine/Renderer/Renderer.cpp) keeps up to 256 KiB of star data on the CPU. Android can reclaim that memory while the active GPU buffer keeps the sky visible.
 
-**Progress:** The core engine and graphics foundation are complete. [Phase 3](PROJECT_STATE.md) adds a scene graph, object transforms and camera controls. See the [roadmap](ROADMAP.md) for later work on planets and exploration.
+**Progress:** [Phase 4](Docs/SpaceEnvironment.md) adds a procedural deep-space sky, star glow, a close-up stellar surface and HDR tone mapping. See the [validation status](PROJECT_STATE.md) and [roadmap](ROADMAP.md).
 
 ## Build and test
 
@@ -63,6 +63,6 @@ cmake --build build-host
 ctest --test-dir build-host --output-on-failure
 ```
 
-The nine host suites cover math, vectors, core utilities, jobs, memory, graphics, the scene graph, camera and touch navigation. The optional [Android GPU suite](Docs/Graphics.md#verification) compares pixels from both renderers and checks presentation across window changes.
+The ten host suites cover math, vectors, core utilities, jobs, memory, graphics, the scene graph, camera, space environment and touch navigation. The optional [Android GPU suite](Docs/Graphics.md#verification) compares pixels from both renderers and checks presentation across window changes.
 
 </details>

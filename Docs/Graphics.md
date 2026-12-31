@@ -1,5 +1,7 @@
 # Phase 2 graphics
 
+For the current HDR passes, sky shading and additional GPU checks see [Phase 4](SpaceEnvironment.md).
+
 `Engine/Renderer/Renderer.cpp` owns the active backend and the CPU star cache. A native window starts on Vulkan unless a previous error switched this renderer to OpenGL ES. The renderer releases the old producer before attaching EGL, retries one failed GLES context and then waits for a new window if recovery fails.
 
 ## Frame and window lifetime
