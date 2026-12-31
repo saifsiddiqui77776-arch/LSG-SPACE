@@ -35,7 +35,7 @@ These are development builds. If Android reports a signing conflict, uninstallin
 - **Two rendering paths.** [Vulkan and OpenGL ES](Engine/Graphics/) draw each star as a small camera-facing quad. Both use the same [shader sources](Engine/Shaders/) and the same touch input.
 - **A bounded cache.** The [renderer](Engine/Renderer/Renderer.cpp) keeps up to 256 KiB of star data on the CPU. Android can reclaim that memory while the active GPU buffer keeps the sky visible.
 
-**Progress:** [Phase 5](Docs/PlanetaryEngine.md) adds a fictional planet with streaming terrain, an atmospheric limb, drifting clouds and oceans to the [Phase 4 sky](Docs/SpaceEnvironment.md). See the [validation status](PROJECT_STATE.md) and [roadmap](ROADMAP.md).
+**Progress:** [Phase 6](Docs/PhysicsDesign.md) adds elliptical orbits, rotation, gravity calculations and a selectable moon to the [planetary engine](Docs/PlanetaryEngine.md). The fictional system uses compressed display distances. Pause with the top bar, tap −/+ for speed, or drag the multiplier to shift time. Tap the grey moon, then press the crosshair to follow it. See the [validation status](PROJECT_STATE.md) and [roadmap](ROADMAP.md).
 
 ## Build and test
 
@@ -63,6 +63,6 @@ cmake --build build-host
 ctest --test-dir build-host --output-on-failure
 ```
 
-The twelve host suites cover math, vectors, core utilities, jobs, memory, graphics, the scene graph, camera, space environment, touch navigation, planetary geometry and terrain streaming. The optional [Android GPU suite](Docs/Graphics.md#verification) compares pixels from both renderers and checks presentation across window changes.
+The thirteen host suites cover math, vectors, core utilities, jobs, memory, graphics, the scene graph, camera, space environment, touch navigation, planetary geometry, terrain streaming and astronomy. The optional [Android GPU suite](Docs/Graphics.md#verification) compares pixels from both renderers and checks presentation across window changes.
 
 </details>

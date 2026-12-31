@@ -35,4 +35,10 @@ Phase 5 (Planetary Engine): done. [PR #9](https://github.com/saifsiddiqui77776-a
 - The shared vertex shader now places the near plane using camera-space depth. After reproducing the defect, 13/13 local tests passed, including new off-axis checks. Both APIs covered the sampled inner disks at 2000 × 900, 1600 × 720 and 720 × 1280. [Android Build 52894746010](https://github.com/saifsiddiqui77776-arch/LSG-SPACE/actions/runs/52894746010) passed on `99ceaa5`: 12/12 host suites and the dual-ABI debug APK. Sustained performance was not measured.
 - One fictional world replaces the blue grid. Tap selects; the crosshair follows and approaches it. The fixed-height surface view stays above maximum terrain. Free flight has no terrain collision. The orbit remains scripted and the air, clouds and water use visual approximations.
 
-Next: Phase 6 (Astronomical Systems), starting with star systems.
+Phase 5 merged as `3516a07`; [main Android build](https://github.com/saifsiddiqui77776-arch/LSG-SPACE/actions/runs/52896978547) passed.
+
+Phase 6 (Astronomical Systems): implemented on `feature/phase-6-astronomy`; awaiting installed APK checks and phone confirmation before merge.
+- `2709397` star system, `81b23ff` Kepler orbits, `924ea16` rotation and surface tracking, `3bb5857` moon system, `06fc963` gravity, `eaa3375` time controls, `b849d19` physical light directions. [Model, controls, capture and validation](Docs/PhysicsDesign.md).
+- Local: 14/14 passed, including the Android GPU suite. Astronomy, camera and navigation passed UBSan. Three additional phone-size runs compared 21 frames each across Vulkan and GLES on Mali-G57 MC2.
+- One fictional system, compressed display distances, independent two-body orbits and shader-based moon relief. Binary states are supported in the solver only. No multi-body integration, eclipse shadows, persistent time, object data panels or sustained FPS measurement.
+- Next: confirm the clock, moon tracking, rotation and Home/resume on the installed APK. Keep Phase 7 on hold.

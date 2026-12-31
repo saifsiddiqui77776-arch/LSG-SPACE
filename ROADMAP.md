@@ -11,4 +11,9 @@ See [implementation and validation](Docs/SpaceEnvironment.md) and [current statu
 ## Phase 5 · Planetary engine
 
 Cube-sphere mesh → seeded elevation → streaming terrain LOD → surface shaders → atmosphere → clouds → oceans.
-See [planet design and checks](Docs/PlanetaryEngine.md). The demo keeps its scripted orbit. Physical orbits, rotation, moons, gravity and simulation time belong to Phase 6.
+See [planet design and checks](Docs/PlanetaryEngine.md).
+
+## Phase 6 · Astronomical systems
+
+Star systems → Keplerian motion → axial rotation → moon systems → gravity and escape speed → simulation time.
+See [physics and controls](Docs/PhysicsDesign.md) and [validation status](PROJECT_STATE.md).
