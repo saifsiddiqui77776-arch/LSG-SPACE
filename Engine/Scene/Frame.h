@@ -4,6 +4,7 @@
 #include "Planet/Terrain.h"
 #include "Universe/World.h"
 #include "Universe/Nebula.h"
+#include "Universe/Address.h"
 
 namespace lsg {
 struct Beacon {
@@ -20,6 +21,7 @@ struct Frame {
     bool showSky = true;
     bool showStars = true;
     bool showDeepSpace = true;
+    universe::Location location{};
     universe::SkyFeatures sky=universe::skyFeatures(universe::defaultSeed,0,{});
     float exposure = 1;
     std::shared_ptr<const planet::Mesh> terrain;

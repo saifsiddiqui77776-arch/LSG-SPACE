@@ -33,6 +33,7 @@ private:
     VkDeviceMemory memory_{};
     VkBuffer buffer_{};
     uint32_t count_{};
+    universe::Location location_{};
 };
 
 struct VulkanTarget {

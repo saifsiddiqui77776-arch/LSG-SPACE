@@ -4,10 +4,10 @@
 
 namespace lsg {
 
-using StarFieldCache = BufferCache<uint32_t, Star>;
+using StarFieldCache = BufferCache<universe::Seed, Star>;
 
 // Lower counts use the same deterministic prefix, so existing stars stay put.
-inline std::span<const Star> loadStarField(StarFieldCache& cache, uint32_t seed) {
+inline std::span<const Star> loadStarField(StarFieldCache& cache, universe::Seed seed) {
     const auto maxStars = cache.stats().limit / sizeof(Star);
     for (std::size_t count : {6000u, 3000u, 1500u}) {
         if (count > maxStars) continue;

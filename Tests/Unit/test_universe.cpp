@@ -2,6 +2,7 @@
 #include <cstdio>
 #include "Universe/World.h"
 #include "Universe/Nebula.h"
+#include "Universe/StarField.h"
 
 using namespace lsg;
 using namespace lsg::universe;
@@ -9,6 +10,17 @@ static int failures=0;
 #define CHECK(x) do { if (!(x)) { std::printf("FAIL line %d: %s\n",__LINE__,#x); ++failures; } } while (0)
 
 int main() {
+    static_assert(mix(1)==0x5692161d100b05e5ULL);
+    static_assert(mix(0x9e3779b97f4a7c15ULL)==0xe220a8397b1dcdafULL);
+    std::array<Star,50> a{},b{};
+    const Location origin{0,3,17};
+    fillStarField(origin,a);
+    fillStarField(Location{1ULL<<48,3,17},b);
+    CHECK(a[0].x!=b[0].x);
+    fillStarField(Location{0,3,18},b);
+    CHECK(a[0].x!=b[0].x);
+    fillStarField(origin,b);
+    for (size_t i=0;i<a.size();++i) CHECK(a[i].x==b[i].x && a[i].b==b[i].b && a[i].size==b[i].size);
     std::array<int,9> stages{};
     std::array<int,9> types{};
     for (uint32_t i=0;i<6;++i) {

@@ -156,7 +156,10 @@ int main(int argc, char** argv) try {
     stars.prepareTarget({w,h});
     scene.target.init(scene.vk.device, stars, scene.image, format, {w,h});
     Navigation nav;
-    std::array<Frame,21> frames{};
+    std::array<Frame,24> frames{};
+    frames[21].location={0,2,35};
+    frames[22].showStars=false;
+    frames[22].showDeepSpace=false;
     frames[1].camera.orientation = Quat::fromAxisAngle({0,1,0}, -0.7);
     frames[2] = nav.frame();
     nav.camera.pan(0.1,0.02);
@@ -284,6 +287,8 @@ int main(int argc, char** argv) try {
     std::printf("Time bar changed %d pixels\n",changed);
     if (changed<20 || lunarPaused[mid]<10) return 1;
     auto first = scene.render(stars, frames[0]);
+    if (scene.render(stars,frames[21])==first || scene.render(stars,frames[23])!=first) return 1;
+    if (scene.render(stars,frames[22])==scene.render(stars,frames[6])) return 1;
     Frame bare=frames[4];
     bare.beacons[2]={};
     bare.showSky=bare.showControls=false;

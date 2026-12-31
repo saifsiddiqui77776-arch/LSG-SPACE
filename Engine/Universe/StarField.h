@@ -6,6 +6,7 @@
 #include <vector>
 #include "Universe/Sky.h"
 #include "Universe/Stellar.h"
+#include "Universe/Address.h"
 
 namespace lsg {
 struct Star { float x, y, z, r, g, b, size; };
@@ -31,12 +32,15 @@ inline float relativeFlux(float magnitude) {
 
 // Mix a nearby volume with distant galactic sites. Compress apparent flux so
 // unresolved distant populations remain visible at small mobile resolutions.
-inline void fillStarField(const universe::Galaxy& g,Vec3d observer,std::span<Star> out) {
+inline void fillStarField(universe::Location location,std::span<Star> out) {
+    const auto g=location.host();
+    const auto observer=location.observer(g);
     uint32_t index=0;
     for (auto& star : out) {
         ++index;
+        if (location.systemIndex==index) ++index;
         const auto source=universe::stellar(g,index);
-        universe::Random r{universe::mix(source.seed+1)};
+        universe::Random r{universe::mix(source.seed+1)^universe::mix(location.systemIndex.value_or(0))};
         auto delta=g.site(index).pc-observer;
         if (r.unit()<.71 || delta.length()<1e-6) delta=r.ball()*90;
         if (delta.length()<1e-6) delta={0,0,-1};
@@ -53,12 +57,11 @@ inline void fillStarField(const universe::Galaxy& g,Vec3d observer,std::span<Sta
     }
 }
 
-inline void fillStarField(uint32_t seed, std::span<Star> out) {
-    const auto g=universe::galaxy(seed,0);
-    fillStarField(g,Vec3d{-.23,0,.49}*g.radiusPc,out);
+inline void fillStarField(universe::Seed seed, std::span<Star> out) {
+    fillStarField(universe::Location{seed,0,{}},out);
 }
 
-inline std::vector<Star> makeStarField(uint32_t seed, int count) {
+inline std::vector<Star> makeStarField(universe::Seed seed, int count) {
     if (count <= 0) return {};
     std::vector<Star> out(count);
     fillStarField(seed, out);
