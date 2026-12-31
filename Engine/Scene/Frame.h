@@ -1,7 +1,8 @@
 #pragma once
 #include <memory>
 #include "Camera/Controls.h"
-#include "Planet/Mesh.h"
+#include "Planet/Terrain.h"
+#include "Universe/World.h"
 
 namespace lsg {
 struct Beacon {
@@ -19,6 +20,19 @@ struct Frame {
     bool showStars = true;
     float exposure = 1;
     std::shared_ptr<const planet::Mesh> terrain;
+    planet::Terrain landscape{};
+    universe::WorldType material=universe::WorldType::Terrestrial;
+    Vec3d stellarColor{1,.54,.19};
+    void setWorld(const universe::World& world) {
+        using Type=universe::WorldType;
+        material=world.type;
+        atmosphere=world.air!=universe::Air::Vacuum;
+        clouds=atmosphere && material!=Type::Desert && material!=Type::Volcanic;
+        oceans=world.waterFraction>0;
+        const bool giant=material==Type::Gas || material==Type::IceGiant;
+        const float offset=oceans ? float((.55-world.waterFraction)*.019) : .009f;
+        landscape={uint32_t(world.seed),offset,giant ? 0.f : material==Type::Volcanic ? 1.4f : 1.f};
+    }
     bool atmosphere = true;
     bool clouds = true;
     bool oceans = true;

@@ -1,6 +1,6 @@
 #include <array>
 #include <cstdio>
-#include "Universe/Stellar.h"
+#include "Universe/World.h"
 
 using namespace lsg;
 using namespace lsg::universe;
@@ -9,6 +9,7 @@ static int failures=0;
 
 int main() {
     std::array<int,9> stages{};
+    std::array<int,9> types{};
     for (uint32_t i=0;i<6;++i) {
         const auto g=galaxy(defaultSeed,i);
         CHECK(g.shape==Shape(i) && g.systems>6000 && g.radiusPc>0);
@@ -21,6 +22,23 @@ int main() {
             CHECK(star.massSolar>0 && star.radiusSolar>0 && star.ageGyr>0 && star.ageGyr<13.8);
             CHECK(std::abs(star.luminositySolar/(star.radiusSolar*star.radiusSolar*std::pow(star.kelvin/5772,4))-1)<1e-12);
             CHECK(star.seed==stellar(g,j).seed && star.seed!=stellar(g,j+1).seed);
+            if (j<250) {
+                const auto system=systemFor(star);
+                double outer=star.primary().radiusKm;
+                for (uint32_t k=0;k<system.count;++k) {
+                    const auto p=system.planet(k), m=moon(p,star);
+                    ++types[int(p.type)];
+                    ++types[int(m.type)];
+                    CHECK(p.temperatureK>0 && p.gravityMps2>0 && p.waterFraction>=0 && p.waterFraction<=1);
+                    CHECK(m.periodSec>0 && m.periodSec<p.periodSec);
+                    const auto& orbit=p.body.orbit;
+                    CHECK(orbit.axisKm*(1-orbit.eccentricity)>outer+p.body.radiusKm);
+                    outer=orbit.axisKm*(1+orbit.eccentricity)+p.body.radiusKm;
+                    const std::array bodies{star.primary(),p.body,m.body};
+                    CHECK(astro::validSystem(bodies));
+                    CHECK(astro::evaluate(bodies,-1e10).has_value());
+                }
+            }
             CHECK(s.pc.length()<1.46*g.radiusPc);
             CHECK((s.pc-galaxy(defaultSeed,i).site(j).pc).length()==0);
             ++counts[int(s.region)];
@@ -32,6 +50,7 @@ int main() {
         CHECK((counts[1]>0)==(i<2 || i==3));
     }
     for (int count:stages) CHECK(count>0);
+    for (int count:types) CHECK(count>0);
     CHECK(stages[0]>stages[1] && stages[1]>stages[2]);
     return failures ? 1 : 0;
 }

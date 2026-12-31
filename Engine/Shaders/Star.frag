@@ -72,7 +72,7 @@ vec3 photosphere(vec3 n, float facing) {
     float granules = cloud(q*86.0+cells*3.0) + cloud(p*152.0)*0.5;
     float spots = smoothstep(0.72,0.88,cells+0.04*granules);
     float energy = (0.54+0.46*facing)*(0.38+0.60*cells+0.43*granules)*(1.0-0.91*spots);
-    return mix(vec3(1.22,0.16,0.012),vec3(5.5,1.35,0.14),energy)*energy;
+    return sun*sun*mix(1.1,5.0,energy)*energy;
 }
 
 vec3 pointLight() {
@@ -112,7 +112,7 @@ vec4 beacon() {
     if (along <= 0.0) return vec4(0.0);
     vec3 closest = ray*along - body.xyz;
     float d = length(closest);
-    vec3 hue = vec3(1.0,0.54,0.19);
+    vec3 hue = sun;
     if (d > 1.0) {
         float distanceScale = smoothstep(1.0,3.0,length(body.xyz));
         float decay = mix(92.0,5.0,distanceScale);

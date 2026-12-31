@@ -82,6 +82,9 @@ void drawScene(Api api, uint32_t width, uint32_t height, const Frame& frame, Dra
         view.kind = i==2 ? 10.f : float(i+1);
         view.state = float(focal);
         if (i==0) {
+            view.mvp.m[12]=float(frame.stellarColor.x);
+            view.mvp.m[13]=float(frame.stellarColor.y);
+            view.mvp.m[14]=float(frame.stellarColor.z);
             draw(view);
         } else {
             // The same 128-byte block is reused for the indexed terrain pass.
@@ -99,6 +102,9 @@ void drawScene(Api api, uint32_t width, uint32_t height, const Frame& frame, Dra
             sun=spin.rotate(sun);
             view.rect={float(sun.x),float(sun.y),float(sun.z),frame.wind};
             view.mvp.m[15]+=float(2*frame.clouds+4*frame.oceans);
+            // Mesh lighting uses rect. The spare column carries the material.
+            view.mvp.m[12]=float(frame.material);
+            view.mvp.m[13]=float(frame.landscape.seed%4096)/4096.f;
             view.kind=planetPass;
             draw(view);
         }

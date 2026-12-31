@@ -13,6 +13,6 @@ inline void prepare(Stream& stream,Frame& frame,double width,double height) {
     if (eye.length()<=1) return;
     const auto spin=inverse*frame.camera.orientation;
     frame.terrain=stream.update({eye,{spin.w,-spin.x,-spin.y,-spin.z},
-                                 height/(2*std::tan(frame.camera.fov/2)),width/2,height/2});
+                                 height/(2*std::tan(frame.camera.fov/2)),width/2,height/2},frame.landscape);
 }
 } // namespace lsg::planet

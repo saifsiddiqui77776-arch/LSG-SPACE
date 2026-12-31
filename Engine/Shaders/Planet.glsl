@@ -52,6 +52,8 @@ vec3 waterLight(vec3 n, vec3 sun, vec3 view, float depth, float light) {
 // Object-space materials stay fixed through camera motion and patch changes.
 vec3 planetLight() {
     vec3 n = normalize(tint);
+    int material=int(sun.x);
+    float seed=sun.y;
     vec3 sun = body.xyz;
     vec3 view = normalize(rotation.xyz-tint);
     int features = int(rotation.w);
@@ -69,10 +71,33 @@ vec3 planetLight() {
     land = mix(land,vec3(0.67,0.72,0.76),smoothstep(0.011,0.017,h));
     land *= 0.52+0.56*detail;
     vec3 base = mix(land,vec3(0.79,0.89,0.96),snow);
+    // Material indices follow WorldType. Use direction-space fields to avoid
+    // seams at cube edges, including in the latitude bands on giant planets.
+    float lava=0.0;
+    if (material==1) base=mix(vec3(0.32,0.09,0.025),vec3(0.92,0.56,0.24),0.64*detail);
+    if (material==3) base=mix(vec3(0.14,0.38,0.58),vec3(0.92,0.98,1.0),0.7*detail);
+    if (material==4) {
+        float ridge=abs(cloud(p*8.0+seed+0.25*detail)-0.48);
+        lava=1.0-smoothstep(0.012,0.064,ridge);
+        base=vec3(0.14,0.092,0.087)*detail;
+    }
+    if (material==5 || material==6) {
+        float swirl=cloud(q*4.0+seed*3.0)+0.32*cloud(p*16.0);
+        float band=0.5+0.5*sin(n.y*48.0+swirl*4.3+seed*19.0);
+        float stripe=0.56*band+0.44*cloud(vec2(p.x*2.0,n.y*49.0+swirl));
+        base=material==5 ? mix(vec3(0.29,0.081,0.028),vec3(1.0,0.81,0.56),stripe) :
+                            mix(vec3(0.018,0.14,0.44),vec3(0.17,0.79,0.96),stripe);
+    }
+    if (material==7) base=vec3(0.31,0.29,0.26)*detail;
     vec3 normal = normalize(mix(n,face,0.64*smoothstep(0.0,0.006,h)));
     float day = max(0.0,dot(normal,sun));
     float light = smoothstep(-0.11,0.15,dot(n,sun));
     vec3 surface = base*(vec3(0.025,0.042,0.085)+light*(0.19+day*2.25));
+    surface+=vec3(2.4,0.21,0.012)*lava*lava;
+    if (material==0 && h>0.0002 && h<0.005) {
+        float channel=abs(cloud(q*9.0+0.16*cloud(p*31.0))-0.5);
+        surface=mix(surface,vec3(0.01,0.13,0.21)*day,(1.0-snow)*(1.0-smoothstep(0.0,0.012,channel)));
+    }
     if ((features & 4)!=0 && h<0.0002) {
         float ocean = (1.0-smoothstep(-0.00018,0.0002,h))*(1.0-snow);
         surface = mix(surface,waterLight(n,sun,view,max(0.0,-h),light),ocean);
@@ -84,6 +109,7 @@ vec3 planetLight() {
         vec2 streak = high.xz*vec2(14.0,52.0)+high.y*vec2(19.0,-11.0);
         float cirrus = smoothstep(0.68,0.99,cloud(streak+cloud(streak*0.15)*3.0));
         float opacity = min(0.94,cover*0.92+0.36*cirrus);
+        if (material==5 || material==6) opacity*=0.2;
         if (day>0.0) {
             vec3 shadowPoint = advect(layer(tint,sun,1.025),body.w);
             surface *= 1.0-0.52*weather(shadowPoint);

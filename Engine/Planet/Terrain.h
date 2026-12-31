@@ -9,6 +9,8 @@ inline constexpr float relief = 0.022f;
 // same coordinates at a shared sample, independent of face and LOD.
 struct Terrain {
     uint32_t seed = 31982;
+    float seaOffset=0, amplitude=1;
+    bool operator==(const Terrain&) const = default;
 
     double noise(Vec3d p) const {
         auto fade = [](double x) { return x*x*(3-2*x); };
@@ -32,6 +34,7 @@ struct Terrain {
     }
 
     float operator()(Vec3d n) const {
+        if (amplitude==0) return 0;
         Vec3d p = n*2.85 + Vec3d{7.3,13.9,4.5};
         const double warp = noise(p*1.7);
         p = p + Vec3d{0.36,-0.31,0.42}*warp;
@@ -44,7 +47,7 @@ struct Terrain {
         double ridge = 1-std::abs(noise(n*15+Vec3d{warp,warp,0}));
         ridge *= ridge;
         const double peaks = std::clamp((land-0.12)*2.5,0.0,1.0)*ridge*ridge;
-        return std::clamp(float(0.012*land+0.014*peaks),-relief,relief);
+        return std::clamp(float(0.012*land+0.014*peaks)*amplitude+seaOffset,-relief,relief);
     }
 };
 } // namespace lsg::planet
