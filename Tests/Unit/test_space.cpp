@@ -63,10 +63,10 @@ int main() {
             drawDisplay(720,1280,frame,hdr,[&](const auto& view){ passes.push_back(view); });
         };
         display(true);
-        CHECK(passes.size()==7 && passes[0].kind==8 && passes[0].state==16 && passes[1].kind==3);
+        CHECK(passes.size()==8 && passes[0].kind==8 && passes[0].state==16 && passes[1].kind==3);
         CHECK(passes.back().kind==11 && passes.back().state==2);
         display(false);
-        CHECK(passes.size()==6 && passes[0].kind==3);
+        CHECK(passes.size()==7 && passes[0].kind==3 && passes[5].kind==12);
     }
     return failures ? 1 : 0;
 }

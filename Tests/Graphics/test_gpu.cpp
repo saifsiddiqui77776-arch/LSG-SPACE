@@ -156,7 +156,10 @@ int main(int argc, char** argv) try {
     stars.prepareTarget({w,h});
     scene.target.init(scene.vk.device, stars, scene.image, format, {w,h});
     Navigation nav;
-    std::array<Frame,21> frames{};
+    std::array<Frame,32> frames{};
+    frames[21].location={0,2,35};
+    frames[22].showStars=false;
+    frames[22].showDeepSpace=false;
     frames[1].camera.orientation = Quat::fromAxisAngle({0,1,0}, -0.7);
     frames[2] = nav.frame();
     nav.camera.pan(0.1,0.02);
@@ -164,6 +167,17 @@ int main(int argc, char** argv) try {
     for (int i = 0; i < 60; ++i) nav.update(1./60);
     frames[3] = nav.frame();
     const Layout layout{float(w),float(h)};
+    Navigation tour;
+    tour.clock.toggle();
+    for (int i=24;i<30;++i) {
+        tour.action(Controls::Action::NextSystem,layout);
+        frames[i]=tour.frame();
+        if (i==24 || i==25) {
+            tour.action(Controls::Action::Focus,layout);
+            for (int j=0;j<120;++j) tour.update(1./60);
+            frames[i+6]=tour.frame();
+        }
+    }
     nav.action(Controls::Action::Focus, layout);
     for (int i = 0; i < 90; ++i) nav.update(1./60);
     frames[4] = nav.frame();
@@ -236,10 +250,11 @@ int main(int argc, char** argv) try {
         const bool selectionStrip = argc == 4 && std::string_view(argv[3]) == "selection";
         const bool transit = argc == 4 && std::string_view(argv[3]) == "transit";
         const bool lunarStrip = argc == 4 && std::string_view(argv[3]) == "moon";
+        const bool galaxies = argc == 4 && std::string_view(argv[3]) == "tour";
         auto* file = std::fopen(argv[1], "wb");
         if (!file) return 1;
-        const size_t start=lunarStrip ? 18 : transit ? 12 : selectionStrip ? 10 : 2;
-        const size_t end=lunarStrip ? 21 : transit ? 15 : selectionStrip ? 12 : 6;
+        const size_t start=galaxies ? 24 : lunarStrip ? 18 : transit ? 12 : selectionStrip ? 10 : 2;
+        const size_t end=galaxies ? 32 : lunarStrip ? 21 : transit ? 15 : selectionStrip ? 12 : 6;
         for (size_t i=start; i<end; ++i) {
             auto image = scene.render(stars, frames[i]);
             if (std::fwrite(image.data(), 1, image.size(), file) != image.size()) return 1;
@@ -284,6 +299,22 @@ int main(int argc, char** argv) try {
     std::printf("Time bar changed %d pixels\n",changed);
     if (changed<20 || lunarPaused[mid]<10) return 1;
     auto first = scene.render(stars, frames[0]);
+    if (scene.render(stars,frames[21])==first || scene.render(stars,frames[23])!=first) return 1;
+    if (scene.render(stars,frames[22])==scene.render(stars,frames[6])) return 1;
+    for (int i:{30,31}) {
+        auto probe=frames[i];
+        probe.beacons[0]=probe.beacons[2]={};
+        probe.showSky=probe.showControls=false;
+        probe.beacons[1].selected=false;
+        const auto image=scene.render(stars,probe);
+        int lit=0, warm=0;
+        for (size_t p=0;p<image.size();p+=4) {
+            lit+=image[p]>5;
+            warm+=image[p]>image[p+2]+30;
+        }
+        std::printf("Tour %d: lit %d, warm %d\n",i,lit,warm);
+        if (lit<int(h*h/12) || warm<20) return 1;
+    }
     Frame bare=frames[4];
     bare.beacons[2]={};
     bare.showSky=bare.showControls=false;

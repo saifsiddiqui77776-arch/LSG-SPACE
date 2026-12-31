@@ -12,7 +12,7 @@ bool Renderer::init(ANativeWindow* window) {
 }
 
 bool Renderer::attach() {
-    const auto stars = loadStarField(starCache_, 20261231u);
+    const auto stars = loadStarField(starCache_, universe::defaultSeed);
     if (stars.empty()) {
         LSG_ERROR("CPU star allocation failed");
         backend_.reset();

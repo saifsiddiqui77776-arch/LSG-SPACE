@@ -40,6 +40,64 @@ float cloud(vec2 p) {
     return mix(mix(h.x,h.y,t.x),mix(h.z,h.w,t.x),t.y);
 }
 
+// Distant galaxy in a tangent plane. The arm centreline uses the generator's
+// logarithmic pitch and bar radius. Work is bounded to a small patch of sky.
+vec3 island(vec3 d) {
+    vec3 axis=normalize(vec3(-0.146,0.218,-1.0));
+    if (dot(d,axis)<0.957) return vec3(0.0);
+    vec3 east=normalize(vec3(-axis.z,0.0,axis.x));
+    vec2 p=vec2(dot(d,east),dot(d,cross(east,axis)))*5.6;
+    p=mat2(0.81,0.586,-0.586,0.81)*p;
+    int shape=int(rotation.x);
+    p.y*=shape==2 ? 1.25 : 1.73;
+    float r=length(p);
+    if (r>1.45) return vec3(0.0);
+    float noise=cloud(6.0*p+rotation.w);
+    float knot=cloud(p*22.0+noise*2.8);
+    float grain=cloud(p*97.0+knot)+0.5*cloud(p*220.0);
+    float mottling=0.36*noise+0.34*knot+0.2*grain;
+    float falloff=1.0-smoothstep(0.42,1.32,r);
+    vec3 blue=vec3(0.32,0.58,1.0), gold=vec3(1.0,0.75,0.53);
+    vec3 core=gold*(1.6*exp(-r*13.0)+0.18*exp(-r*3.0));
+    if (shape==2) return core*falloff*(1.4+0.1*grain);
+    if (shape>=4) return mix(blue,gold,noise)*smoothstep(0.28,0.87,mottling)*falloff*(shape==4 ? 0.74 : 0.39);
+    float inner=shape==1 ? 0.28 : 0.09;
+    float theta=atan(p.y,p.x+0.00001)-rotation.w;
+    float arm=theta-rotation.z*log(max(r,inner)/inner);
+    float angle=rotation.y*arm+(mottling-0.5)*2.6;
+    float ridge=shape==3 ? 0.23 : pow(0.5+0.5*cos(angle),3.0);
+    float dust=shape==3 ? 0.0 : pow(0.5+0.5*cos(angle+0.56),9.0)*sun.z;
+    if (shape==1) core+=gold*exp(-abs(sin(theta))*r*19.0)*(1.0-smoothstep(0.16,0.33,r))*0.63;
+    vec3 light=mix(gold,blue,smoothstep(0.11,0.54,r));
+    vec3 knots=vec3(1.0,0.28,0.5)*smoothstep(0.67,0.85,mottling);
+    vec3 arms=(light*0.85+knots)*ridge*smoothstep(inner*0.7,inner*1.2,r);
+    return (core+(light*0.18+arms)*mottling)*(1.0-0.71*dust)*falloff;
+}
+
+vec3 nebulaLight(vec3 d,vec3 sky) {
+    vec3 v=(d-body.xyz)*body.w;
+    float r=length(v);
+    if (r>1.35) return sky;
+    vec2 p=v.xy+vec2(-0.4,0.63)*v.z+rotation.w;
+    float bulk=cloud(p*2.7);
+    float warp=cloud(p*5.1+bulk*1.4);
+    float lace=cloud(p*13.0+warp*2.2);
+    float fine=cloud(p*35.0+lace*1.5)+0.45*cloud(p*95.0+warp);
+    float gas=0.37*bulk+0.30*warp+0.21*lace+0.14*fine;
+    float edge=1.0-smoothstep(0.27,1.35,r);
+    float density=edge*smoothstep(0.24,0.81,gas)*(0.56+sun.y);
+    float dust=smoothstep(0.49,0.77,warp*0.72+fine*0.28)*edge;
+    vec3 hue=mix(vec3(0.24,0.33,0.83),vec3(0.97,0.22,0.42),smoothstep(0.25,0.68,bulk));
+    if (sun.x==1.0) hue=mix(vec3(0.09,0.29,0.77),vec3(0.38,0.87,1.0),lace);
+    if (sun.x==2.0) return sky*(1.0-0.93*clamp(density+dust,0.0,1.0));
+    if (sun.x>=3.0) {
+        float shell=abs(r-0.62+0.28*(gas-0.5));
+        density*=0.32+2.3*exp(-shell*(sun.x==3.0 ? 13.0 : 32.0));
+        hue=mix(vec3(0.08,0.89,0.81),vec3(1.0,0.23,0.12),smoothstep(0.47,0.71,r));
+    }
+    return (sky+hue*density*0.78)*(1.0-0.74*dust);
+}
+
 vec3 skyLight(vec3 d) {
     vec2 p = vec2(d.x+0.37*d.z,d.y-0.21*d.z);
     float wide = cloud(4.3*p+2.8);
@@ -72,7 +130,7 @@ vec3 photosphere(vec3 n, float facing) {
     float granules = cloud(q*86.0+cells*3.0) + cloud(p*152.0)*0.5;
     float spots = smoothstep(0.72,0.88,cells+0.04*granules);
     float energy = (0.54+0.46*facing)*(0.38+0.60*cells+0.43*granules)*(1.0-0.91*spots);
-    return mix(vec3(1.22,0.16,0.012),vec3(5.5,1.35,0.14),energy)*energy;
+    return sun*sun*mix(1.1,5.0,energy)*energy;
 }
 
 vec3 pointLight() {
@@ -112,7 +170,7 @@ vec4 beacon() {
     if (along <= 0.0) return vec4(0.0);
     vec3 closest = ray*along - body.xyz;
     float d = length(closest);
-    vec3 hue = vec3(1.0,0.54,0.19);
+    vec3 hue = sun;
     if (d > 1.0) {
         float distanceScale = smoothstep(1.0,3.0,length(body.xyz));
         float decay = mix(92.0,5.0,distanceScale);
@@ -210,6 +268,20 @@ vec4 control() {
         icon = ink(abs(r-0.41))*step(-2.3,atan(offset.y,offset.x));
         vec2 tip = offset-vec2(-0.38,-0.19);
         icon = max(icon,ink(min(abs(tip.x),abs(tip.y)))*step(0.0,min(tip.x,-tip.y))*step(length(tip),0.29));
+    } else if (style.x==12.0 || style.x==13.0) {
+        if (style.x==12.0) {
+            float angle=atan(offset.y,offset.x+0.0001)+5.4*r;
+            icon=max(1.0-smoothstep(0.12,0.18,r),ink(abs(sin(angle))*r)*step(r,0.55));
+        } else {
+            vec2 q=mat2(0.88,0.475,-0.475,0.88)*offset;
+            icon=max(ink(abs(r-0.33)),ink(abs(length(q*vec2(1.0,3.0))-0.572)*0.52));
+        }
+        if (style.y>0.0) {
+            float a=style.y*0.785398;
+            float dotSize=length(offset-0.755*vec2(sin(a),-cos(a)));
+            icon=max(icon,1.0-smoothstep(0.067,0.11,dotSize));
+            base=vec3(0.09,0.25,0.48);
+        }
     } else {
         for (int i=0; i<3; ++i) {
             float x = offset.x - float(i-1)*0.29;
@@ -230,10 +302,12 @@ void main() {
         pixel = vec4(displayColor(hdr,style.y),1.0);
         return;
     }
-    if ((style.x >= 3.0 && style.x < 8.0) || style.x==11.0) { pixel = control(); return; }
+    if ((style.x >= 3.0 && style.x < 8.0) || style.x>=11.0) { pixel = control(); return; }
 #endif
     if (style.x < 0.0) {
-        vec3 sky = skyLight(normalize(tint));
+        vec3 d=normalize(tint);
+        vec3 sky = skyLight(d);
+        if (body.w>0.0) sky=nebulaLight(d,sky+island(d));
         pixel = vec4(sky*sky,1.0);
     }
     else if (style.x == 0.0) pixel = vec4(pointLight(), 0.0);

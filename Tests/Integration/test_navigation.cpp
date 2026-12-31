@@ -128,7 +128,49 @@ static int timeTest(Layout l) {
     return 0;
 }
 
+static int tourTest(Layout l) {
+    Navigation nav;
+    nav.clock.toggle();
+    auto press=[&](Circle c,double duration=.1) {
+        const Finger p{2,c.x,c.y};
+        nav.controls.down(nav.camera,l,p,0);
+        nav.action(nav.controls.up(nav.camera,l,p,duration),l);
+        nav.update(0);
+    };
+    const auto& frame=nav.frame();
+    const auto start=frame.beacons[1].target.center;
+    std::array<bool,8> seen{};
+    int stop=0;
+    for (const auto& entry:universe::tour) {
+        press(l.systems);
+        ++stop;
+        CHECK(frame.hud.system==stop && frame.hud.paused && frame.hud.mode==Camera::Mode::Free);
+        CHECK(frame.location.systemIndex==entry.systemIndex && frame.location.galaxyIndex==entry.galaxyIndex);
+        const auto first=frame.landscape;
+        const auto branch=universe::resolve(frame.location,entry.planetIndex).value();
+        for (uint32_t i=0;i<branch.system.count;++i) {
+            auto p=branch.system.planet((entry.planetIndex+i)%branch.system.count);
+            CHECK(frame.landscape.seed==uint32_t(p.seed) && frame.material==p.type);
+            CHECK(!frame.beacons[1].selected);
+            seen[int(p.type)]=true;
+            press(l.focus);
+            for (int j=0;j<110;++j) nav.update(1./60);
+            CHECK(frame.hud.mode==Camera::Mode::Orbit && frame.beacons[1].selected);
+            press(l.worlds);
+        }
+        CHECK(frame.landscape==first);
+    }
+    for (bool value:seen) CHECK(value);
+    press(l.systems);
+    CHECK(frame.hud.system==0 && (frame.beacons[1].target.center-start).length()==0);
+    press(l.systems);
+    press(l.systems,.8);
+    CHECK(!frame.location.systemIndex && frame.landscape==planet::Terrain{});
+    return 0;
+}
+
 int main() {
+    CHECK(tourTest({2000,900})==0 && tourTest({1080,1920})==0);
     CHECK(timeTest({2000,900})==0 && timeTest({1080,1920})==0);
     CHECK(selectionTest({2000,900}) == 0);
     CHECK(selectionTest({1080,1920}) == 0);

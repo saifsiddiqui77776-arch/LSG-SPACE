@@ -33,6 +33,7 @@ private:
     GLint directExposure_{};
     GLint mvp_{}, params_{}, rect_{}, sphere_{}, spin_{};
     GLsizei count_{};
+    universe::Location location_{};
     bool offscreen_{};
     bool allowHdr_;
 };

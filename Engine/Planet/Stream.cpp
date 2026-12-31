@@ -38,7 +38,11 @@ void Stream::insert(Key key,Tile tile) {
     cache_.emplace(key,Entry{std::move(tile),tick_});
 }
 
-std::shared_ptr<const Mesh> Stream::update(const View& view) {
+std::shared_ptr<const Mesh> Stream::update(const View& view,Terrain terrain) {
+    if (terrain!=terrain_) {
+        trim();
+        terrain_=terrain;
+    }
     ++tick_;
     for (auto it=pending_.begin(); it!=pending_.end();) {
         auto& result = it->second.result;
@@ -58,9 +62,9 @@ std::shared_ptr<const Mesh> Stream::update(const View& view) {
         if (pixels>0.9 && k.level<maxLevel) work.emplace(pixels,k);
         auto it=cache_.find(k);
         if (it!=cache_.end()) it->second.used=tick_;
-        else if (!k.level) insert(k,build(k,Terrain{}));
+        else if (!k.level) insert(k,build(k,terrain));
         else if (pending_.size()<queueLimit && !pending_.contains(k)) {
-            pending_.emplace(k,jobs_.submit([k](CancellationToken) { return build(k,Terrain{}); }));
+            pending_.emplace(k,jobs_.submit([k,terrain](CancellationToken) { return build(k,terrain); }));
         }
     };
     for (int face=0; face<6; ++face) visit({face});

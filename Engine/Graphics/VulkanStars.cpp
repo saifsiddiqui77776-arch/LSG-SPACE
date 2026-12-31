@@ -258,6 +258,13 @@ void VulkanStars::makePipeline(bool display,bool terrain) {
 void VulkanStars::record(VkCommandBuffer cmd, VkFramebuffer target, VkExtent2D extent,
                          const Frame& frame) {
     // The single frame fence has completed before recording starts.
+    if (location_!=frame.location) {
+        void* data=nullptr;
+        vkCheck(vkMapMemory(vk_.device,memory_,0,indexOffset_,0,&data),"star field mapping");
+        fillStarField(frame.location,{static_cast<Star*>(data),count_});
+        vkUnmapMemory(vk_.device,memory_);
+        location_=frame.location;
+    }
     if (frame.terrain && !frame.terrain->empty() && uploaded_.lock()!=frame.terrain) {
         if (frame.terrain->size()>planet::maxTiles) throw GraphicsError{};
         void* data=nullptr;

@@ -17,3 +17,8 @@ See [planet design and checks](Docs/PlanetaryEngine.md).
 
 Star systems → Keplerian motion → axial rotation → moon systems → gravity and escape speed → simulation time.
 See [physics and controls](Docs/PhysicsDesign.md) and [validation status](PROJECT_STATE.md).
+
+## Phase 7 · Procedural universe
+
+Galaxy structure → stellar distribution → generated planets and moons → nebulae → repeatable seeds → universe hierarchy.
+See [generator, tour controls and validation](Docs/UniverseDesign.md).

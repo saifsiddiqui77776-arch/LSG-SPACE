@@ -40,6 +40,13 @@ int main() {
     terrain.trim();
     CHECK(terrain.cached()==0 && terrain.pending()==0 && terrain.visible().empty());
     CHECK(!terrain.update(view)->empty());
+    CHECK(terrain.pending()>0);
+    const Terrain gas{42,0,0};
+    auto switched=terrain.update(view,gas);
+    while (terrain.pending()) switched=terrain.update(view,gas);
+    CHECK(switched && !switched->empty());
+    for (const auto& tile:*switched) for (const auto& v:tile) CHECK(v.height==0);
+    CHECK(terrain.update(view)!=switched);
     terrain.trim();
     CHECK(!terrain.pending() && !far->empty());
 }

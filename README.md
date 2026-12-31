@@ -15,9 +15,9 @@
 
 **LSG SPACE** is a 3D universe explorer for Android built with a custom C++ engine. Drag to look around a sky of up to 6,000 stars, pinch to zoom and use the joystick to fly. Tap the amber star or the planet to select it. Press the crosshair to follow it, then drag to orbit. See the [camera controls](Docs/CameraScene.md#try-the-controls) for tracking, surface movement and reset.
 
-![Pelagos in orbit view with clouds, coastal shelves and a blue atmospheric limb](Docs/images/phase5.webp)
+![Amber and Pelagos with a spiral galaxy and emission cloud](Docs/images/phase7.webp)
 
-*Phase 5 · A 1600 × 720 offscreen Vulkan frame on a Mali-G57 MC2. The top banner is concept art.*
+*Phase 7 · A 1600 × 720 offscreen Vulkan frame on a Mali-G57 MC2. The top banner is concept art.*
 
 ## Try it on Android
 
@@ -31,11 +31,11 @@ These are development builds. If Android reports a signing conflict, uninstallin
 
 ## How the sky works
 
-- **One repeatable sky.** A [seeded generator](Engine/Universe/StarField.h) places stars on a sphere. Their positions and colors are procedural, so the view is repeatable and independent of astronomical catalogs.
+- **A repeatable sky per system.** A [seeded generator](Engine/Universe/StarField.h) projects local and galactic samples onto the sky. Stellar temperature, luminosity and distance influence their appearance.
 - **Two rendering paths.** [Vulkan and OpenGL ES](Engine/Graphics/) draw each star as a small camera-facing quad. Both use the same [shader sources](Engine/Shaders/) and the same touch input.
 - **A bounded cache.** The [renderer](Engine/Renderer/Renderer.cpp) keeps up to 256 KiB of star data on the CPU. Android can reclaim that memory while the active GPU buffer keeps the sky visible.
 
-**Progress:** [Phase 6](Docs/PhysicsDesign.md) adds elliptical orbits, rotation, gravity calculations and a selectable moon to the [planetary engine](Docs/PlanetaryEngine.md). The fictional system uses compressed display distances. Pause with the top bar, tap −/+ for speed, or drag the multiplier to shift time. Tap the grey moon, then press the crosshair to follow it. See the [validation status](PROJECT_STATE.md) and [roadmap](ROADMAP.md).
+**[Phase 7 tour](Docs/UniverseDesign.md):** Tap the spiral to cycle through six fictional systems. Tap the planet icon to switch worlds within a system. Hold the spiral and release to return to Amber. One star, planet and moon appear together at compressed distances. Pause with the top bar, tap −/+ for speed, or drag the multiplier to shift time. See [orbital physics](Docs/PhysicsDesign.md), [validation status](PROJECT_STATE.md) and [roadmap](ROADMAP.md).
 
 ## Build and test
 
@@ -63,6 +63,6 @@ cmake --build build-host
 ctest --test-dir build-host --output-on-failure
 ```
 
-The thirteen host suites cover math, vectors, core utilities, jobs, memory, graphics, the scene graph, camera, space environment, touch navigation, planetary geometry, terrain streaming and astronomy. The optional [Android GPU suite](Docs/Graphics.md#verification) compares pixels from both renderers and checks presentation across window changes.
+The fourteen host suites cover math, vectors, core utilities, jobs, memory, graphics, the scene graph, camera, space environment, touch navigation, planetary geometry, terrain streaming, astronomy and procedural generation. The optional [Android GPU suite](Docs/Graphics.md#verification) compares pixels from both renderers and checks presentation across window changes.
 
 </details>

@@ -46,6 +46,17 @@ void drawScene(Api api, uint32_t width, uint32_t height, const Frame& frame, Dra
         skyView.kind = -1;
         skyView.state = float(focal);
         skyView.rect = {width*0.5f,height*0.5f,width*0.5f,height*0.5f};
+        if (frame.showDeepSpace) {
+            const auto& g=frame.sky.distant;
+            const auto& gas=frame.sky.cloud;
+            const auto v=gas.centerPc-frame.sky.observerPc;
+            const auto d=v*(1/v.length());
+            skyView.sphere={float(d.x),float(d.y),float(d.z),float(v.length()/gas.radiusPc)};
+            skyView.spin={float(g.shape),float(g.arms),float(g.winding),float(g.phase)};
+            skyView.mvp.m[12]=float(gas.type);
+            skyView.mvp.m[13]=float(gas.density);
+            skyView.mvp.m[14]=float(g.dust);
+        }
         // Map the screen ray back to sky coordinates, ignoring translation.
         const auto& q = frame.camera.orientation;
         int column = 0;
@@ -82,6 +93,9 @@ void drawScene(Api api, uint32_t width, uint32_t height, const Frame& frame, Dra
         view.kind = i==2 ? 10.f : float(i+1);
         view.state = float(focal);
         if (i==0) {
+            view.mvp.m[12]=float(frame.stellarColor.x);
+            view.mvp.m[13]=float(frame.stellarColor.y);
+            view.mvp.m[14]=float(frame.stellarColor.z);
             draw(view);
         } else {
             // The same 128-byte block is reused for the indexed terrain pass.
@@ -99,6 +113,9 @@ void drawScene(Api api, uint32_t width, uint32_t height, const Frame& frame, Dra
             sun=spin.rotate(sun);
             view.rect={float(sun.x),float(sun.y),float(sun.z),frame.wind};
             view.mvp.m[15]+=float(2*frame.clouds+4*frame.oceans);
+            // Mesh lighting uses rect. The spare column carries the material.
+            view.mvp.m[12]=float(frame.material);
+            view.mvp.m[13]=float(frame.landscape.seed%4096)/4096.f;
             view.kind=planetPass;
             draw(view);
         }
@@ -129,6 +146,8 @@ void drawDisplay(uint32_t width, uint32_t height, const Frame& frame, bool resol
     control(layout.focus,5,float(hud.mode));
     control(layout.reset,6);
     control(layout.speed,7,float(hud.speed));
+    control(layout.systems,12,float(hud.system));
+    if (hud.system) control(layout.worlds,13,float(hud.world+1));
     // A single quad for the clock. Pack the decimal digits once per frame;
     // 10 = multiplication sign, 11 = d, 12 = minus, +16 = decimal point.
     const bool seeking=hud.shiftDays!=0;

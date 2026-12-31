@@ -176,6 +176,15 @@ void GlesBackend::resize() {
 
 void GlesBackend::draw(const Frame& frame) {
     if (width_ < 1 || height_ < 1) return;
+    if (location_!=frame.location) {
+        glBindBuffer(GL_ARRAY_BUFFER,vbo_);
+        auto* stars=static_cast<Star*>(glMapBufferRange(GL_ARRAY_BUFFER,0,count_*sizeof(Star),
+                                        GL_MAP_WRITE_BIT|GL_MAP_INVALIDATE_BUFFER_BIT));
+        if (!stars) throw GraphicsError{};
+        fillStarField(frame.location,{stars,size_t(count_)});
+        if (!glUnmapBuffer(GL_ARRAY_BUFFER)) throw GraphicsError{};
+        location_=frame.location;
+    }
     glViewport(0, 0, width_, height_);
     glBindFramebuffer(GL_FRAMEBUFFER,framebuffer_);
     glClearColor(0,0,0,1);
