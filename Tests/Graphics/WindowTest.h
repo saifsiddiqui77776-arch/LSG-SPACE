@@ -4,6 +4,7 @@
 #include <memory>
 #include "Renderer/Renderer.h"
 #include "Scene/Navigation.h"
+#include "Planet/Prepare.h"
 
 namespace lsg {
 // Android's ImageReader gives both producers a real ANativeWindow without
@@ -11,6 +12,7 @@ namespace lsg {
 inline bool windowTest() {
     Renderer renderer;
     Navigation navigation;
+    planet::Stream terrain;
     auto gl = makeGles();
     const auto data = makeStarField(20261231u, 6000);
     for (int width : {320, 480, 320}) {
@@ -32,7 +34,9 @@ inline bool windowTest() {
                     if (renderer.api() != api) return false;
                 } else {
                     if (i == 2) gl->resize();
-                    gl->draw(navigation.frame());
+                    auto frame=navigation.frame();
+                    planet::prepare(terrain,frame,width,240);
+                    gl->draw(frame);
                 }
                 AImage* image = nullptr;
                 if (AImageReader_acquireNextImage(raw, &image) != AMEDIA_OK) return false;

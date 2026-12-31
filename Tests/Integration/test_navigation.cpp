@@ -38,6 +38,16 @@ static int selectionTest(Layout layout) {
     tap(focus);
     for (int i=0; i<120; ++i) nav.update(1./60);
     CHECK(frame.hud.mode == Camera::Mode::Orbit && frame.beacons[1].selected);
+    // The new close orbit can put the star behind the camera. Follow until
+    // its center is on screen and outside the planet's projected disk.
+    auto starVisible = [&] {
+        const auto p=project(0);
+        const double focal=layout.height/(2*std::tan(frame.camera.fov/2));
+        return frame.camera.toView(frame.beacons[0].target.center).z<0 && p.x>0 && p.x<layout.width &&
+               p.y>0 && p.y<layout.height/2 && std::hypot(p.x-layout.width/2,p.y-layout.height/2)>0.32*focal;
+    };
+    for (int i=0; i<1800 && !starVisible(); ++i) nav.update(1./60);
+    CHECK(starVisible());
     const auto position = frame.camera.position;
     tap(project(0));
     nav.update(0.1);
@@ -71,6 +81,7 @@ int main() {
     advance();
     const auto& f = nav.frame();
     CHECK(f.hud.mode == Camera::Mode::Orbit && f.beacons[1].selected);
+    CHECK(std::abs((f.camera.position-f.beacons[1].target.center).length()/f.beacons[1].target.radius-3.6)<0.002);
     CHECK((f.beacons[1].target.center - start).length() > 0.8);
     CHECK(f.camera.toView(f.beacons[1].target.center).cross({0,0,1}).length() < 1e-6);
     touch(focus, 0.8);

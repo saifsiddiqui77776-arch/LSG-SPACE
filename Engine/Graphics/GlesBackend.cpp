@@ -60,7 +60,7 @@ void GlesBackend::open(ANativeWindow* window, int width, int height, std::span<c
         eglCheck(eglInitialize(display_, nullptr, nullptr), "initialize display");
         const EGLint attributes[] = {EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT, EGL_SURFACE_TYPE,
             window ? EGL_WINDOW_BIT : EGL_PBUFFER_BIT, EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8,
-            EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8, EGL_NONE};
+            EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8, EGL_DEPTH_SIZE, 16, EGL_NONE};
         EGLint count = 0;
         eglCheck(eglChooseConfig(display_, attributes, &config_, 1, &count) && count, "choose config");
         const EGLint preferred[] = {EGL_CONTEXT_MAJOR_VERSION, 3, EGL_CONTEXT_MINOR_VERSION, 2, EGL_NONE};
@@ -122,13 +122,27 @@ void GlesBackend::upload(std::span<const Star> data) {
         glVertexAttribDivisor(i, 1);
     }
     count_ = static_cast<GLsizei>(data.size());
+    const auto topology=planet::indices();
+    glGenVertexArrays(1,&planetVao_);
+    glBindVertexArray(planetVao_);
+    glGenBuffers(1,&vertices_);
+    glBindBuffer(GL_ARRAY_BUFFER,vertices_);
+    glEnableVertexAttribArray(0);
+    glEnableVertexAttribArray(2);
+    glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,sizeof(planet::Vertex),nullptr);
+    glVertexAttribPointer(2,1,GL_FLOAT,GL_FALSE,sizeof(planet::Vertex),
+                          reinterpret_cast<const void*>(offsetof(planet::Vertex,height)));
+    glGenBuffers(1,&indices_);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,indices_);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER,topology.size()*sizeof(uint16_t),topology.data(),GL_STATIC_DRAW);
     glCheck("GL star upload");
 }
 
 void GlesBackend::releaseTarget() {
     glDeleteFramebuffers(1,&framebuffer_);
     glDeleteTextures(1,&color_);
-    framebuffer_ = color_ = 0;
+    glDeleteRenderbuffers(1,&depth_);
+    framebuffer_ = color_ = depth_ = 0;
 }
 
 void GlesBackend::resize() {
@@ -147,6 +161,10 @@ void GlesBackend::resize() {
     glGenFramebuffers(1,&framebuffer_);
     glBindFramebuffer(GL_FRAMEBUFFER,framebuffer_);
     glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,color_,0);
+    glGenRenderbuffers(1,&depth_);
+    glBindRenderbuffer(GL_RENDERBUFFER,depth_);
+    glRenderbufferStorage(GL_RENDERBUFFER,GL_DEPTH_COMPONENT16,width_,height_);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER,GL_DEPTH_ATTACHMENT,GL_RENDERBUFFER,depth_);
     const auto status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
     glBindFramebuffer(GL_FRAMEBUFFER,0);
     const auto error = glGetError();
@@ -161,7 +179,7 @@ void GlesBackend::draw(const Frame& frame) {
     glViewport(0, 0, width_, height_);
     glBindFramebuffer(GL_FRAMEBUFFER,framebuffer_);
     glClearColor(0,0,0,1);
-    glClear(GL_COLOR_BUFFER_BIT);
+    glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
     glEnable(GL_BLEND);
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     glUseProgram(program_);
@@ -173,6 +191,21 @@ void GlesBackend::draw(const Frame& frame) {
         glUniform4fv(rect_, 1, view.rect.data());
         glUniform4fv(sphere_, 1, view.sphere.data());
         glUniform4fv(spin_, 1, view.spin.data());
+        if (view.kind==planetPass) {
+            const auto& mesh=frame.terrain;
+            if (mesh->size()>planet::maxTiles) throw GraphicsError{};
+            glBindVertexArray(planetVao_);
+            if (uploaded_.lock()!=mesh) {
+                glBindBuffer(GL_ARRAY_BUFFER,vertices_);
+                glBufferData(GL_ARRAY_BUFFER,mesh->size()*sizeof(planet::Tile),mesh->data(),GL_STREAM_DRAW);
+                uploaded_=mesh;
+            }
+            glEnable(GL_DEPTH_TEST);
+            glDrawElements(GL_TRIANGLES,mesh->size()*planet::indicesPerTile,GL_UNSIGNED_SHORT,nullptr);
+            glDisable(GL_DEPTH_TEST);
+            glBindVertexArray(vao_);
+            return;
+        }
         glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, view.kind == 0 ? count_ : 1);
     };
     drawScene(Api::GLES,width_,height_,frame,drawQuad);

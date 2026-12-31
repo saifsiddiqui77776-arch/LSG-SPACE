@@ -27,7 +27,9 @@ private:
     EGLConfig config_{};
     EGLint width_{}, height_{};
     GLuint program_{}, vao_{}, vbo_{};
-    GLuint framebuffer_{}, color_{};
+    GLuint framebuffer_{}, color_{}, depth_{};
+    GLuint planetVao_{}, vertices_{}, indices_{};
+    std::weak_ptr<const planet::Mesh> uploaded_;
     GLint directExposure_{};
     GLint mvp_{}, params_{}, rect_{}, sphere_{}, spin_{};
     GLsizei count_{};

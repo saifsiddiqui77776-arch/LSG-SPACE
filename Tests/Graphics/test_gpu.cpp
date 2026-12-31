@@ -4,6 +4,7 @@
 #include "Graphics/VulkanStars.h"
 #include "Graphics/GlesBackend.h"
 #include "WindowTest.h"
+#include "Planet/Prepare.h"
 
 using namespace lsg;
 namespace {
@@ -100,12 +101,47 @@ struct Offscreen {
         vkFreeMemory(vk.device, color, nullptr);
     }
 };
+
+// Recreate the phone report: a stationary camera zoomed in on the selected
+// star, with the planet crossing both sides at different orbital depths.
+Frame offAxis(double phase) {
+    Navigation nav;
+    for (double t=phase/0.23; t>0; t-=0.1) nav.update(std::min(t,0.1));
+    auto frame=nav.frame();
+    frame.camera.position={-1.2,-0.04,0};
+    frame.camera.fov=2*std::atan(0.18);
+    frame.beacons[0].selected=true;
+    return frame;
+}
+
+// Test the projected disk independently of shader clip-space calculations.
+// Even the inscribed sphere of the coarse mesh covers these rays. Leave a
+// margin for the faceted limb. Disable sky, UI and star for the black clear.
+bool solidDisk(const Frame& frame,const Pixels& pixels,bool flip,const char* api) {
+    const auto& target=frame.beacons[1].target;
+    const auto center=frame.camera.toView(target.center);
+    const double focal=h/(2*std::tan(frame.camera.fov/2));
+    const double inner=0.97*target.radius;
+    int total=0,holes=0;
+    for (uint32_t y=0; y<h; ++y) for (uint32_t x=0; x<w; ++x) {
+        Vec3d ray{x+0.5-w*0.5,h*0.5-y-0.5,-focal};
+        const auto cross=center.cross(ray);
+        if (cross.dot(cross)>inner*inner*ray.dot(ray)) continue;
+        ++total;
+        const auto p=4*((flip ? h-1-y : y)*w+x);
+        if (!(pixels[p] || pixels[p+1] || pixels[p+2])) ++holes;
+    }
+    std::printf("%s off-axis planet x=%.2f z=%.2f: %d/%d uncovered pixels\n",
+                api,center.x,center.z,holes,total);
+    return total>100 && holes==0;
+}
 }
 
 int main(int argc, char** argv) try {
     if (argc >= 3) {
         if (std::string_view(argv[2]) == "portrait") { w = 720; h = 1280; }
         else if (std::string_view(argv[2]) == "landscape") { w = 1600; h = 720; }
+        else if (std::string_view(argv[2]) == "phone") { w = 2000; h = 900; }
         else return 1;
     }
     auto data = makeStarField(20261231u, 6000);
@@ -116,7 +152,7 @@ int main(int argc, char** argv) try {
     stars.prepareTarget({w,h});
     scene.target.init(scene.vk.device, stars, scene.image, format, {w,h});
     Navigation nav;
-    std::array<Frame,12> frames{};
+    std::array<Frame,15> frames{};
     frames[1].camera.orientation = Quat::fromAxisAngle({0,1,0}, -0.7);
     frames[2] = nav.frame();
     nav.camera.pan(0.1,0.02);
@@ -146,21 +182,102 @@ int main(int argc, char** argv) try {
     frames[10] = selection.frame();
     for (int i=0; i<840; ++i) selection.update(1./60);
     frames[11] = selection.frame();
+    frames[12]=offAxis(2.46);
+    frames[13]=offAxis(3.86);
+    frames[14]=offAxis(5.36);
+    // Fit the same horizontal projections in portrait.
+    if (w<h) for (int i=12; i<15; ++i) frames[i].camera.fov=2*std::atan(0.18*2.22*h/w);
+    planet::Stream terrain;
+    for (size_t i=0; i<frames.size(); ++i) {
+        auto& frame=frames[i];
+        if (!frame.beacons[1].target.radius) continue;
+        // Keep phone-level subdivision even for CTest's small readback:
+        // coarse back faces can mask the hole when the front is clipped.
+        const double scale=i>=12 ? std::max(1.0,2000.0/w) : 1.0;
+        do {
+            planet::prepare(terrain,frame,w*scale,h*scale);
+            std::this_thread::yield();
+        } while (terrain.pending());
+    }
+    if (!frames[4].terrain || frames[4].terrain->size()<=6 || frames[5].terrain->empty()) return 1;
     for (int i : {10,11}) {
         if (!frames[i].beacons[1].selected || frames[i].hud.mode != Camera::Mode::Free) return 1;
     }
     if (argc >= 2) {
-        // Optional fourth argument selects the two views 14 seconds apart.
         const bool selectionStrip = argc == 4 && std::string_view(argv[3]) == "selection";
+        const bool transit = argc == 4 && std::string_view(argv[3]) == "transit";
         auto* file = std::fopen(argv[1], "wb");
         if (!file) return 1;
-        for (size_t i = selectionStrip ? 10 : 2; i < (selectionStrip ? 12 : 6); ++i) {
+        const size_t start=transit ? 12 : selectionStrip ? 10 : 2;
+        const size_t end=transit ? 15 : selectionStrip ? 12 : 6;
+        for (size_t i=start; i<end; ++i) {
             auto image = scene.render(stars, frames[i]);
             if (std::fwrite(image.data(), 1, image.size(), file) != image.size()) return 1;
         }
         if (std::fclose(file)) return 1;
     }
+    bool coveredDisks=true;
+    {
+        GlesBackend es;
+        es.attachOffscreen(w,h,data);
+        for (int i=12; i<15; ++i) {
+            auto probe=frames[i];
+            probe.showSky=probe.showControls=probe.atmosphere=false;
+            probe.beacons[0].target.radius=0;
+            terrain.trim();
+            planet::prepare(terrain,probe,w,h);
+            for (int pass=0; pass<2; ++pass) {
+                if (pass) probe.terrain=frames[i].terrain;
+                coveredDisks &= solidDisk(probe,scene.render(stars,probe),false,"Vulkan");
+                es.draw(probe);
+                Pixels pixels(w*h*4);
+                glReadPixels(0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,pixels.data());
+                if (glGetError()!=GL_NO_ERROR) return 1;
+                coveredDisks &= solidDisk(probe,pixels,true,"GLES");
+            }
+        }
+    }
+    if (!coveredDisks) return 1;
     auto first = scene.render(stars, frames[0]);
+    Frame bare=frames[4];
+    bare.showSky=bare.showControls=false;
+    bare.beacons[1].selected=false;
+    auto weather=scene.render(stars,bare);
+    bare.wind+=0.32f;
+    auto shifted=scene.render(stars,bare);
+    bare.wind-=0.32f;
+    bare.clouds=false;
+    auto atmosphere=scene.render(stars,bare);
+    bare.atmosphere=false;
+    auto ground=scene.render(stars,bare);
+    bare.oceans=false;
+    auto dry=scene.render(stars,bare);
+    int halo=0, covered=0, clouds=0, drifting=0, ocean=0, land=0;
+    for (size_t i=0; i<ground.size(); i+=4) {
+        ocean+=ground[i+2]>ground[i]+30 && std::abs(int(dry[i])-ground[i])>15;
+        land+=ground[i]==dry[i] && ground[i]>70;
+        clouds+=weather[i]>atmosphere[i]+15;
+        drifting+=std::abs(int(weather[i])-shifted[i])>15;
+        halo+=ground[i+2]==0 && atmosphere[i+2]>30;
+        covered+=ground[i+2]>0;
+    }
+    std::printf("Terrain, halo, cloud, drift pixels: %d, %d, %d, %d\n",covered,halo,clouds,drifting);
+    std::printf("Blue water and unchanged bright land: %d, %d\n",ocean,land);
+    if (ocean<covered/12 || land<covered/20) return 1;
+    if (clouds<covered/50 || drifting<covered/50) return 1;
+    if (halo<50 || covered<int(w*h/10)) return 1;
+    // With a black background a hole between patches would be exactly black.
+    // Include an intermediate LOD and the fully refined view.
+    bare.oceans=true;
+    terrain.trim();
+    planet::prepare(terrain,bare,w,h);
+    auto coarse=scene.render(stars,bare);
+    const float inner=h/(2*std::tan(bare.camera.fov/2))*0.276f;
+    for (uint32_t y=0; y<h; ++y) for (uint32_t x=0; x<w; ++x) {
+        if (std::hypot(x-w*0.5f,y-h*0.5f)>=inner) continue;
+        const auto p=4*(w*y+x);
+        if (!ground[p+2] || !coarse[p+2]) return 1;
+    }
     // Compare the actual star disc, excluding the moving blue target and halo.
     const auto sun = frames[10].beacons[0].target.center;
     const int cx = int(w*0.5-focal*sun.x/sun.z), cy = int(h*0.5+focal*sun.y/sun.z);
