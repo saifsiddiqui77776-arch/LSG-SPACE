@@ -29,4 +29,9 @@ Phase 4 (Space Environment): done. [PR #8](https://github.com/saifsiddiqui77776-
 - Phone screenshots for `14184b9` show the galaxy, stellar surface and both tracking views. The user reported that selecting the blue sphere made the star appear to orbit it. Tapping now highlights without following; use the crosshair to follow. The scripted orbit is unchanged.
 - After the fix: 11/11 local tests and navigation UBSan passed. Both aspect ratios passed a 30-second simulated selection check and GPU comparisons 14 seconds apart. The user confirmed the phone retest passed. Two screenshots show the selected blue sphere on opposite sides of the star with the same background and tracking off. Gesture smoothness, rotation and Home/resume were not separately confirmed.
 
-Next: Phase 5 (Planetary Engine), starting with planet meshes.
+Phase 5 (Planetary Engine): implementation and local validation complete on `feature/phase-5-planetary-engine`. Android CI and installed-APK acceptance tracked in the PR. Awaiting phone confirmation before merge.
+- `31ca6ca`: cube-sphere tiles, deterministic terrain, asynchronous LOD and bounded cache. `5edbd36`: indexed Vulkan/GLES geometry, depth buffers, material shading, atmospheric scattering and close focus. `7cffcfe`: animated clouds, cloud shadows and reflective oceans. See [design, captured frame and test evidence](Docs/PlanetaryEngine.md).
+- Local: 13/13 suites including Mali-G57 MC2 Vulkan/ES 3.2; planet, LOD and navigation UBSan passed. GPU checks at 320 × 180, 1600 × 720 and 720 × 1280. Installed APK and sustained performance remain unconfirmed.
+- One fictional world replaces the blue grid. Tap selects; the crosshair follows and approaches it. The fixed-height surface view stays above maximum terrain. Free flight has no terrain collision. The orbit remains scripted and the air, clouds and water use visual approximations.
+
+Next: phone retest and review of Phase 5. Phase 6 (Astronomical Systems) has not started.

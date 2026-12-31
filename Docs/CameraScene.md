@@ -2,7 +2,7 @@
 
 ## Try the controls
 
-The smaller blue navigation sphere moves around the amber target. In [Phase 4](SpaceEnvironment.md) the amber target has a stellar surface and the blue one keeps its grid. Their colors, sizes and motion are illustrative. Background stars stay at infinity, so nearby objects show parallax when you move.
+The original blue navigation sphere is now [Pelagos](PlanetaryEngine.md), a fictional planet orbiting the amber star. The crosshair approaches the planet automatically from a distance. Their sizes and motion are illustrative. Background stars stay at infinity, so nearby objects show parallax when you move. The design and validation sections below describe the earlier Phase 3 implementation.
 
 | Input | Result |
 | --- | --- |

@@ -13,11 +13,11 @@
   <a href="ROADMAP.md">Roadmap</a>
 </p>
 
-**LSG SPACE** is a 3D universe explorer for Android built with a custom C++ engine. Drag to look around a sky of up to 6,000 stars, pinch to zoom and use the joystick to fly. Tap the amber star or blue sphere to select it. Press the crosshair to follow it, then drag to orbit. See the [camera controls](Docs/CameraScene.md#try-the-controls) for tracking, surface movement and reset.
+**LSG SPACE** is a 3D universe explorer for Android built with a custom C++ engine. Drag to look around a sky of up to 6,000 stars, pinch to zoom and use the joystick to fly. Tap the amber star or the planet to select it. Press the crosshair to follow it, then drag to orbit. See the [camera controls](Docs/CameraScene.md#try-the-controls) for tracking, surface movement and reset.
 
-![A Vulkan frame with a glowing amber star and blue navigation target against a galactic dust lane](Docs/images/phase4.webp)
+![Pelagos in orbit view with clouds, coastal shelves and a blue atmospheric limb](Docs/images/phase5.webp)
 
-*Phase 4 · A 1600 × 720 offscreen Vulkan frame on a Mali-G57 MC2. The planet in the cover art is planned for a later phase.*
+*Phase 5 · A 1600 × 720 offscreen Vulkan frame on a Mali-G57 MC2. The top banner is concept art.*
 
 ## Try it on Android
 
@@ -35,7 +35,7 @@ These are development builds. If Android reports a signing conflict, uninstallin
 - **Two rendering paths.** [Vulkan and OpenGL ES](Engine/Graphics/) draw each star as a small camera-facing quad. Both use the same [shader sources](Engine/Shaders/) and the same touch input.
 - **A bounded cache.** The [renderer](Engine/Renderer/Renderer.cpp) keeps up to 256 KiB of star data on the CPU. Android can reclaim that memory while the active GPU buffer keeps the sky visible.
 
-**Progress:** [Phase 4](Docs/SpaceEnvironment.md) adds a procedural deep-space sky, star glow, a close-up stellar surface and HDR tone mapping. See the [validation status](PROJECT_STATE.md) and [roadmap](ROADMAP.md).
+**Progress:** [Phase 5](Docs/PlanetaryEngine.md) adds a fictional planet with streaming terrain, an atmospheric limb, drifting clouds and oceans to the [Phase 4 sky](Docs/SpaceEnvironment.md). See the [validation status](PROJECT_STATE.md) and [roadmap](ROADMAP.md).
 
 ## Build and test
 
@@ -63,6 +63,6 @@ cmake --build build-host
 ctest --test-dir build-host --output-on-failure
 ```
 
-The ten host suites cover math, vectors, core utilities, jobs, memory, graphics, the scene graph, camera, space environment and touch navigation. The optional [Android GPU suite](Docs/Graphics.md#verification) compares pixels from both renderers and checks presentation across window changes.
+The twelve host suites cover math, vectors, core utilities, jobs, memory, graphics, the scene graph, camera, space environment, touch navigation, planetary geometry and terrain streaming. The optional [Android GPU suite](Docs/Graphics.md#verification) compares pixels from both renderers and checks presentation across window changes.
 
 </details>
