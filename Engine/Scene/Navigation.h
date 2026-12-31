@@ -41,6 +41,8 @@ public:
             if (!transform || !scene_.active(id)) continue;
             beacon.target = {transform->position, transform->scale * scene_.find(id)->object.radius,
                              transform->rotation};
+            const auto light=(*states)[0].absolute.km-state.absolute.km;
+            if (light.length()>0) beacon.toStar=light*(1/light.length());
             beacon.selected = selected_ == id;
             if (beacon.selected && camera.mode() != Camera::Mode::Free) tracked = &beacon.target;
         }

@@ -111,6 +111,7 @@ Frame offAxis(double phase) {
     // Retain the original failing positions independently of the ephemeris.
     frame.beacons[1].target.center=frame.beacons[0].target.center+
         Quat::fromAxisAngle({0,1,0},phase).rotate({2.35,-0.83,0});
+    frame.beacons[1].toStar={};
     frame.camera.position={-1.2,-0.04,0};
     frame.camera.fov=2*std::atan(0.18);
     frame.beacons[0].selected=true;

@@ -24,6 +24,8 @@ static int selectionTest(Layout layout) {
     const auto sun = project(0);
     const Finger focus{3,layout.focus.x,layout.focus.y};
     const auto moon=project(2);
+    const auto state=astro::evaluate(astro::amber,0).value();
+    CHECK((frame.beacons[2].toStar*state[2].absolute.km.length()+state[2].absolute.km).length()<1e-7);
     CHECK(moon.x>0 && moon.x<layout.width && moon.y>0 && moon.y<layout.height);
     tap(moon);
     CHECK(frame.beacons[2].selected && frame.camera.position.length()==0);

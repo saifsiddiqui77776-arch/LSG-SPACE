@@ -7,6 +7,7 @@ namespace lsg {
 struct Beacon {
     Target target{};
     bool selected = false;
+    Vec3d toStar{}; // world-space unit direction before display scaling
 };
 
 struct Frame {

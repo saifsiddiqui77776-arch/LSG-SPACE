@@ -86,7 +86,9 @@ void drawScene(Api api, uint32_t width, uint32_t height, const Frame& frame, Dra
         } else {
             // The same 128-byte block is reused for the indexed terrain pass.
             // Analytic disks use a view-space light; the mesh uses local space.
-            auto sun=center(0)-v;
+            const auto& camera=frame.camera.orientation;
+            const Quat worldToView{camera.w,-camera.x,-camera.y,-camera.z};
+            auto sun=light.toStar.length()>0 ? worldToView.rotate(light.toStar) : center(0)-v;
             sun=sun.length()>0 ? sun*(1/sun.length()) : Vec3d{0,0,1};
             view.mvp.m[12]=float(sun.x);
             view.mvp.m[13]=float(sun.y);
