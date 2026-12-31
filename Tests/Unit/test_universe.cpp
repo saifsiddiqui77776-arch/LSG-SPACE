@@ -1,6 +1,7 @@
 #include <array>
 #include <cstdio>
 #include "Universe/World.h"
+#include "Universe/Nebula.h"
 
 using namespace lsg;
 using namespace lsg::universe;
@@ -12,6 +13,12 @@ int main() {
     std::array<int,9> types{};
     for (uint32_t i=0;i<6;++i) {
         const auto g=galaxy(defaultSeed,i);
+        for (uint32_t n=0;n<50;++n) {
+            const auto cloud=nebula(g,n);
+            CHECK(cloud.type==Gas(n%5) && cloud.radiusPc>0 && cloud.density>0);
+            CHECK(cloud.centerPc.length()<g.radiusPc*1.46);
+            CHECK(nebula(g,n).seed==cloud.seed && nebula(g,n+1).seed!=cloud.seed);
+        }
         CHECK(g.shape==Shape(i) && g.systems>6000 && g.radiusPc>0);
         CHECK(g.seed!=galaxy(0,i).seed && g.seed!=galaxy(defaultSeed,i+6).seed);
         std::array<int,6> counts{};

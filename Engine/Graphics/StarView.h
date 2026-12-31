@@ -46,6 +46,17 @@ void drawScene(Api api, uint32_t width, uint32_t height, const Frame& frame, Dra
         skyView.kind = -1;
         skyView.state = float(focal);
         skyView.rect = {width*0.5f,height*0.5f,width*0.5f,height*0.5f};
+        if (frame.showDeepSpace) {
+            const auto& g=frame.sky.distant;
+            const auto& gas=frame.sky.cloud;
+            const auto v=gas.centerPc-frame.sky.observerPc;
+            const auto d=v*(1/v.length());
+            skyView.sphere={float(d.x),float(d.y),float(d.z),float(v.length()/gas.radiusPc)};
+            skyView.spin={float(g.shape),float(g.arms),float(g.winding),float(g.phase)};
+            skyView.mvp.m[12]=float(gas.type);
+            skyView.mvp.m[13]=float(gas.density);
+            skyView.mvp.m[14]=float(g.dust);
+        }
         // Map the screen ray back to sky coordinates, ignoring translation.
         const auto& q = frame.camera.orientation;
         int column = 0;

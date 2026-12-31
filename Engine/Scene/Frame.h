@@ -3,6 +3,7 @@
 #include "Camera/Controls.h"
 #include "Planet/Terrain.h"
 #include "Universe/World.h"
+#include "Universe/Nebula.h"
 
 namespace lsg {
 struct Beacon {
@@ -18,6 +19,8 @@ struct Frame {
     bool showControls = false;
     bool showSky = true;
     bool showStars = true;
+    bool showDeepSpace = true;
+    universe::SkyFeatures sky=universe::skyFeatures(universe::defaultSeed,0,{});
     float exposure = 1;
     std::shared_ptr<const planet::Mesh> terrain;
     planet::Terrain landscape{};
