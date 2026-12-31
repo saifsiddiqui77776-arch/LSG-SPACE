@@ -1,4 +1,5 @@
 #pragma once
+#include "Astronomy/System.h"
 #include "Scene/Frame.h"
 #include "Scene/Scene.h"
 
@@ -97,9 +98,9 @@ private:
     Scene scene_;
     ObjectId space_ = scene_.create();
     ObjectId sky_ = scene_.create(space_, {Kind::Sky,"Sky"});
-    ObjectId primary_ = scene_.create(space_, {Kind::Beacon,"Amber",0.52});
+    ObjectId primary_ = scene_.create(space_, {Kind::Beacon,std::string(astro::amber[0].name),0.52});
     ObjectId pivot_ = scene_.create(primary_);
-    std::array<ObjectId,2> lights_{primary_, scene_.create(pivot_, {Kind::Beacon,"Pelagos",0.38})};
+    std::array<ObjectId,2> lights_{primary_, scene_.create(pivot_, {Kind::Beacon,std::string(astro::amber[1].name),0.38})};
     ObjectId selected_ = 0; // No ring; Focus still defaults to the blue target.
     double phase_ = 0, wind_ = 0;
     Frame frame_;
