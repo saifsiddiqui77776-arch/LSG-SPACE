@@ -15,7 +15,7 @@ struct CameraPose {
     }
 };
 
-struct Target { Vec3d center; double radius; };
+struct Target { Vec3d center; double radius; Quat orientation{}; };
 
 class Camera {
 public:
@@ -60,6 +60,7 @@ public:
             distance < target.radius) return false;
         stop();
         center_ = target.center;
+        body_ = target.orientation;
         distance_ = distance;
         approach_ = approach>0 ? std::min(distance,approach) : distance;
         mode_ = Mode::Focus;
@@ -80,7 +81,7 @@ public:
     }
 
     void update(double dt, const Target* target = nullptr, double speed = 1) {
-        if (!(dt > 0) || !std::isfinite(dt)) return;
+        if (dt < 0 || !std::isfinite(dt)) return;
         dt = std::min(0.1, dt);
         if (mode_ != Mode::Free) {
             if (!target || !(target->radius > 0) || !std::isfinite(target->radius) ||
@@ -88,8 +89,17 @@ public:
             else {
                 position_ = position_ + (target->center - center_);
                 center_ = target->center;
+                if (mode_==Mode::Surface) {
+                    // Carry the entire tangent frame with the rotating ground.
+                    const Quat inverse{body_.w,-body_.x,-body_.y,-body_.z};
+                    Transform next{{},target->orientation*inverse*basis_};
+                    if (next.normalize()) basis_=next.rotation;
+                    position_=center_+basis_.rotate({0,distance_,0});
+                }
+                body_=target->orientation;
             }
         }
+        if (dt==0) return;
         const double blend = -std::expm1(-10 * dt);
         fov_ += (desiredFov_ - fov_) * blend;
         look_.update(float(dt));
@@ -146,7 +156,7 @@ private:
     Quat orientation() const { return heading() * Quat::fromAxisAngle({1,0,0}, -look_.pitch); }
     Mode mode_ = Mode::Free;
     LookController look_;
-    Quat basis_{};
+    Quat basis_{}, body_{};
     Vec3d position_{}, center_{}, stick_{}, velocity_{}, pendingPan_{};
     double distance_ = 0, approach_ = 0, fov_ = 1.05, desiredFov_ = 1.05;
     bool leveling_ = false;

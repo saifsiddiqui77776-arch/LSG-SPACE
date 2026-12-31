@@ -5,7 +5,7 @@
 namespace lsg::planet {
 inline void prepare(Stream& stream,Frame& frame,double width,double height) {
     const auto& p=frame.beacons[1];
-    const auto& q=p.orientation;
+    const auto& q=p.target.orientation;
     const Quat inverse{q.w,-q.x,-q.y,-q.z};
     frame.terrain.reset();
     if (p.target.radius<=0 || width<=0 || height<=0) return;

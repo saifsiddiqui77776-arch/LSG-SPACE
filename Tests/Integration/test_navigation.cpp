@@ -87,6 +87,14 @@ int main() {
     touch(focus, 0.8);
     advance();
     CHECK(f.hud.mode == Camera::Mode::Surface);
+    const auto groundPosition=[&]{
+        const auto& target=f.beacons[1].target;
+        return Transform{target.center,target.orientation}.inversePoint(f.camera.position);
+    };
+    advance();
+    const auto fixed=groundPosition();
+    advance();
+    CHECK((fixed-groundPosition()).length()<1e-8);
     touch(reset);
     nav.update(0.016);
     CHECK(f.hud.mode == Camera::Mode::Free && f.camera.position.length() == 0);

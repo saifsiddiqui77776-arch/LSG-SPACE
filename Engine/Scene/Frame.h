@@ -6,7 +6,6 @@
 namespace lsg {
 struct Beacon {
     Target target{};
-    Quat orientation{};
     bool selected = false;
 };
 

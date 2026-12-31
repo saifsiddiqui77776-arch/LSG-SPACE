@@ -74,7 +74,7 @@ void drawScene(Api api, uint32_t width, uint32_t height, const Frame& frame, Dra
             if (cx+rx < 0 || cx-rx > width || cy+ry < 0 || cy-ry > height) continue;
             view.rect = {float(cx),float(cy),float(rx),float(ry)};
         }
-        const auto& q = light.orientation;
+        const auto& q = light.target.orientation;
         const auto spin = Quat{q.w,-q.x,-q.y,-q.z} * frame.camera.orientation;
         view.spin = {float(spin.x),float(spin.y),float(spin.z),float(spin.w)};
         view.sphere = {float(v.x/r),float(v.y/r),float(v.z/r),light.selected ? 1.f : 0.f};

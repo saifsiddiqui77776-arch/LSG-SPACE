@@ -25,6 +25,7 @@ public:
         wind_ = std::remainder(wind_ + dt*0.018, 2*std::numbers::pi);
         frame_.wind = float(wind_);
         scene_.setLocal(pivot_, {orbit->km*(2.57/world.orbit.axisKm)});
+        scene_.setLocal(lights_[1], {{},world.spin.at(seconds_,world.orbit)});
         const Target* tracked = nullptr;
         for (size_t i = 0; i < lights_.size(); ++i) {
             auto& beacon = frame_.beacons[i];
@@ -32,8 +33,8 @@ public:
             const auto transform = scene_.transform(id, space_);
             beacon = {};
             if (!transform || !scene_.active(id)) continue;
-            beacon.target = {transform->position, transform->scale * scene_.find(id)->object.radius};
-            beacon.orientation = i==1 ? Quat::fromAxisAngle({0,0,1},0.32) : transform->rotation;
+            beacon.target = {transform->position, transform->scale * scene_.find(id)->object.radius,
+                             transform->rotation};
             beacon.selected = selected_ == id;
             if (beacon.selected && camera.mode() != Camera::Mode::Free) tracked = &beacon.target;
         }

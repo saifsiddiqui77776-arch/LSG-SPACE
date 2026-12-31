@@ -44,4 +44,11 @@ int main() {
     CHECK((pair[0].km*2+pair[1].km).length()<1e-8);
     CHECK((pair[0].kmPerSec*2+pair[1].kmPerSec).length()<1e-12);
     CHECK(!earth.binary(0,solarMassKg,-1));
+    const auto& world=amber[1];
+    const auto spin=[&](double t){ return world.spin.at(t,world.orbit); };
+    const auto axis=world.orbit.plane().rotate({0,1,0});
+    CHECK(std::abs(axis.dot(spin(0).rotate({0,1,0}))-std::cos(world.spin.tilt))<1e-12);
+    const auto noon=spin(0).rotate({1,0,0});
+    CHECK((noon+spin(2*day).rotate({1,0,0})).length()<1e-12);
+    CHECK((noon-spin(4*day).rotate({1,0,0})).length()<1e-12);
 }
