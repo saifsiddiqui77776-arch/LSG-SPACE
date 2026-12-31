@@ -96,7 +96,8 @@ vec3 planetLight() {
     surface+=vec3(2.4,0.21,0.012)*lava*lava;
     if (material==0 && h>0.0002 && h<0.005) {
         float channel=abs(cloud(q*9.0+0.16*cloud(p*31.0))-0.5);
-        surface=mix(surface,vec3(0.01,0.13,0.21)*day,(1.0-snow)*(1.0-smoothstep(0.0,0.012,channel)));
+        vec3 river=vec3(0.001,0.004,0.014)+vec3(0.01,0.13,0.21)*day;
+        surface=mix(surface,river,(1.0-snow)*(1.0-smoothstep(0.0,0.012,channel)));
     }
     if ((features & 4)!=0 && h<0.0002) {
         float ocean = (1.0-smoothstep(-0.00018,0.0002,h))*(1.0-snow);
