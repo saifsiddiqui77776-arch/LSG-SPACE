@@ -174,16 +174,42 @@ int main(int argc, char** argv) try {
     Frame bare=frames[4];
     bare.showSky=bare.showControls=false;
     bare.beacons[1].selected=false;
+    auto weather=scene.render(stars,bare);
+    bare.wind+=0.32f;
+    auto shifted=scene.render(stars,bare);
+    bare.wind-=0.32f;
+    bare.clouds=false;
     auto atmosphere=scene.render(stars,bare);
     bare.atmosphere=false;
     auto ground=scene.render(stars,bare);
-    int halo=0, covered=0;
+    bare.oceans=false;
+    auto dry=scene.render(stars,bare);
+    int halo=0, covered=0, clouds=0, drifting=0, ocean=0, land=0;
     for (size_t i=0; i<ground.size(); i+=4) {
+        ocean+=ground[i+2]>ground[i]+30 && std::abs(int(dry[i])-ground[i])>15;
+        land+=ground[i]==dry[i] && ground[i]>70;
+        clouds+=weather[i]>atmosphere[i]+15;
+        drifting+=std::abs(int(weather[i])-shifted[i])>15;
         halo+=ground[i+2]==0 && atmosphere[i+2]>30;
         covered+=ground[i+2]>0;
     }
-    std::printf("Terrain and atmosphere-only pixels: %d, %d\n",covered,halo);
+    std::printf("Terrain, halo, cloud, drift pixels: %d, %d, %d, %d\n",covered,halo,clouds,drifting);
+    std::printf("Blue water and unchanged bright land: %d, %d\n",ocean,land);
+    if (ocean<covered/12 || land<covered/20) return 1;
+    if (clouds<covered/50 || drifting<covered/50) return 1;
     if (halo<50 || covered<int(w*h/10)) return 1;
+    // With a black background a hole between patches would be exactly black.
+    // Include an intermediate LOD and the fully refined view.
+    bare.oceans=true;
+    terrain.trim();
+    planet::prepare(terrain,bare,w,h);
+    auto coarse=scene.render(stars,bare);
+    const float inner=h/(2*std::tan(bare.camera.fov/2))*0.276f;
+    for (uint32_t y=0; y<h; ++y) for (uint32_t x=0; x<w; ++x) {
+        if (std::hypot(x-w*0.5f,y-h*0.5f)>=inner) continue;
+        const auto p=4*(w*y+x);
+        if (!ground[p+2] || !coarse[p+2]) return 1;
+    }
     // Compare the actual star disc, excluding the moving blue target and halo.
     const auto sun = frames[10].beacons[0].target.center;
     const int cx = int(w*0.5-focal*sun.x/sun.z), cy = int(h*0.5+focal*sun.y/sun.z);

@@ -94,7 +94,8 @@ void drawScene(Api api, uint32_t width, uint32_t height, const Frame& frame, Dra
             draw(view);
             if (!frame.terrain || frame.terrain->empty()) continue;
             sun=spin.rotate(sun);
-            view.rect={float(sun.x),float(sun.y),float(sun.z),0};
+            view.rect={float(sun.x),float(sun.y),float(sun.z),frame.wind};
+            view.mvp.m[15]+=float(2*frame.clouds+4*frame.oceans);
             view.kind=planetPass;
             draw(view);
         }

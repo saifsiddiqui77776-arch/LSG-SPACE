@@ -19,6 +19,8 @@ public:
         if (!std::isfinite(dt) || dt < 0) return;
         dt = std::min(dt, 0.1);
         phase_ = std::remainder(phase_ + dt*0.23, 2*std::numbers::pi);
+        wind_ = std::remainder(wind_ + dt*0.018, 2*std::numbers::pi);
+        frame_.wind = float(wind_);
         scene_.setLocal(pivot_, {{}, Quat::fromAxisAngle({0,1,0},phase_)});
         const Target* tracked = nullptr;
         for (size_t i = 0; i < lights_.size(); ++i) {
@@ -99,7 +101,7 @@ private:
     ObjectId pivot_ = scene_.create(primary_);
     std::array<ObjectId,2> lights_{primary_, scene_.create(pivot_, {Kind::Beacon,"Pelagos",0.38})};
     ObjectId selected_ = 0; // No ring; Focus still defaults to the blue target.
-    double phase_ = 0;
+    double phase_ = 0, wind_ = 0;
     Frame frame_;
 };
 } // namespace lsg
