@@ -8,6 +8,8 @@ using namespace lsg;
 // move with the blue target while the star stays at its original screen point.
 static int selectionTest(Layout layout) {
     Navigation nav, untouched;
+    nav.clock.faster();
+    untouched.clock.faster();
     const auto& frame = nav.frame();
     auto tap = [&](Finger p) {
         nav.controls.down(nav.camera,layout,p,0);
@@ -19,10 +21,22 @@ static int selectionTest(Layout layout) {
         const double scale = layout.height / (-2*v.z*std::tan(frame.camera.fov/2));
         return Finger{2,float(layout.width/2+scale*v.x),float(layout.height/2-scale*v.y)};
     };
-    const auto sun = project(0), blue = project(1);
+    const auto sun = project(0);
     const Finger focus{3,layout.focus.x,layout.focus.y};
+    const auto moon=project(2);
+    const auto state=astro::evaluate(astro::amber,0).value();
+    CHECK((frame.beacons[2].toStar*state[2].absolute.km.length()+state[2].absolute.km).length()<1e-7);
+    CHECK(moon.x>0 && moon.x<layout.width && moon.y>0 && moon.y<layout.height);
+    tap(moon);
+    CHECK(frame.beacons[2].selected && frame.camera.position.length()==0);
+    tap(focus);
+    for (int i=0; i<150; ++i) nav.update(1./60);
+    CHECK(frame.hud.mode==Camera::Mode::Orbit && frame.beacons[2].selected);
+    CHECK(std::abs(frame.camera.toView(frame.beacons[2].target.center).z+3.6*frame.beacons[2].target.radius)<1e-5);
+    tap({3,layout.reset.x,layout.reset.y});
+    for (int i=0; i<150; ++i) untouched.update(1./60);
     CHECK(!frame.beacons[0].selected && !frame.beacons[1].selected);
-    tap(blue);
+    tap(project(1));
     CHECK(frame.beacons[1].selected && frame.hud.mode == Camera::Mode::Free);
     bool crossed = false;
     for (int i=0; i<1800; ++i) {
@@ -63,10 +77,63 @@ static int selectionTest(Layout layout) {
     return 0;
 }
 
+static int timeTest(Layout l) {
+    Navigation nav;
+    const auto& f=nav.frame();
+    auto button=[&](float x){ return Finger{5,l.width/2+x*l.unit,l.timeY}; };
+    auto tap=[&](float x,double hold=0.05) {
+        auto p=button(x);
+        nav.controls.down(nav.camera,l,p,0);
+        nav.action(nav.controls.up(nav.camera,l,p,hold),l);
+        nav.update(0);
+    };
+    tap(-4.6);
+    const auto start=f.beacons;
+    nav.action(Controls::Action::Focus,l);
+    for (int i=0; i<150; ++i) nav.update(1./60);
+    CHECK(f.hud.paused && f.hud.mode==Camera::Mode::Orbit && f.wind==0);
+    for (size_t i=0; i<start.size(); ++i)
+        CHECK((start[i].target.center-f.beacons[i].target.center).length()==0);
+    tap(1);
+    CHECK(f.hud.timeRate==1);
+    tap(-2.6);
+    CHECK(f.hud.timeRate==0.25f && f.hud.paused);
+    tap(-4.6);
+    nav.update(0.5);
+    CHECK(nav.clock.seconds()==0.125);
+    tap(4.6);
+    nav.update(0.5);
+    CHECK(nav.clock.seconds()==0.625);
+    for (int i=0; i<8; ++i) tap(4.6);
+    CHECK(f.hud.timeRate==64000 && !f.hud.paused);
+    tap(-4.6);
+    nav.controls.down(nav.camera,l,button(1),0);
+    nav.controls.motion(nav.camera,l,std::array{button(-1)});
+    nav.update(0.1);
+    const auto preview=f.beacons[1].target.center;
+    CHECK(f.hud.shiftDays==-2 && (preview-start[1].target.center).length()>1);
+    nav.action(nav.controls.up(nav.camera,l,button(-1),1),l);
+    nav.update(0);
+    CHECK(f.hud.shiftDays==0 && nav.clock.seconds()==0.625-2*astro::day);
+    CHECK((preview-f.beacons[1].target.center).length()<1e-12);
+    CHECK(f.camera.toView(preview).cross({0,0,1}).length()<1e-6);
+    tap(1,0.8);
+    CHECK(nav.clock.seconds()==0 && f.hud.paused);
+    CHECK((f.beacons[2].target.center-start[2].target.center).length()==0);
+    nav.controls.down(nav.camera,l,button(1),0);
+    nav.controls.motion(nav.camera,l,std::array{button(3)});
+    nav.controls.cancel(nav.camera);
+    nav.update(0.1);
+    CHECK(f.hud.shiftDays==0 && nav.clock.seconds()==0 && f.hud.paused);
+    return 0;
+}
+
 int main() {
+    CHECK(timeTest({2000,900})==0 && timeTest({1080,1920})==0);
     CHECK(selectionTest({2000,900}) == 0);
     CHECK(selectionTest({1080,1920}) == 0);
     Navigation nav;
+    nav.clock.faster();
     auto& c = nav.controls;
     auto& camera = nav.camera;
     const Layout l{1080,1920};
@@ -87,6 +154,14 @@ int main() {
     touch(focus, 0.8);
     advance();
     CHECK(f.hud.mode == Camera::Mode::Surface);
+    const auto groundPosition=[&]{
+        const auto& target=f.beacons[1].target;
+        return Transform{target.center,target.orientation}.inversePoint(f.camera.position);
+    };
+    advance();
+    const auto fixed=groundPosition();
+    advance();
+    CHECK((fixed-groundPosition()).length()<1e-8);
     touch(reset);
     nav.update(0.016);
     CHECK(f.hud.mode == Camera::Mode::Free && f.camera.position.length() == 0);

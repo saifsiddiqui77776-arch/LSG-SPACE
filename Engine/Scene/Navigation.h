@@ -1,37 +1,48 @@
 #pragma once
+#include "Astronomy/System.h"
+#include "Astronomy/Clock.h"
 #include "Scene/Frame.h"
 #include "Scene/Scene.h"
 
 namespace lsg {
-// The two navigation references are synthetic. Both live in the same local
-// space as the camera; only the sky stays fixed at infinity during travel.
+// Compressed orrery: independent axis and radius scales keep small bodies
+// selectable. The physics model never reads these display coordinates.
 class Navigation {
 public:
     Navigation() {
-        scene_.setLocal(primary_, {{-0.9, 0.48, -8}});
-        scene_.setLocal(lights_[1], {{2.35, -0.83, 0}});
+        for (size_t i=0; i<lights_.size(); ++i) {
+            const auto& b=astro::amber[i];
+            centers_[i]=scene_.create(i ? centers_[b.parent] : space_);
+            lights_[i]=scene_.create(centers_[i],{Kind::Beacon,std::string(b.name),radii[i]});
+        }
+        scene_.setLocal(centers_[0], {{-0.9, 0.48, -8}});
         update(0);
     }
     Camera camera;
     Controls controls;
+    astro::Clock clock;
 
     void update(double dt) {
         if (!std::isfinite(dt) || dt < 0) return;
-        dt = std::min(dt, 0.1);
-        phase_ = std::remainder(phase_ + dt*0.23, 2*std::numbers::pi);
-        wind_ = std::remainder(wind_ + dt*0.018, 2*std::numbers::pi);
-        frame_.wind = float(wind_);
-        scene_.setLocal(pivot_, {{}, Quat::fromAxisAngle({0,1,0},phase_)});
+        if (!controls.hud.shiftDays) clock.advance(dt);
+        const double seconds=clock.seconds()+controls.hud.shiftDays*astro::day;
+        const auto states=astro::evaluate(astro::amber,seconds);
+        if (!states) return;
+        frame_.wind = float(std::remainder(seconds/(60*astro::day),1.)*astro::tau);
         const Target* tracked = nullptr;
         for (size_t i = 0; i < lights_.size(); ++i) {
+            const auto& state=(*states)[i];
+            if (i) scene_.setLocal(centers_[i],{state.relative.km*(axes[i]/astro::amber[i].orbit.axisKm)});
+            scene_.setLocal(lights_[i],{{},state.orientation});
             auto& beacon = frame_.beacons[i];
             const auto id = lights_[i];
             const auto transform = scene_.transform(id, space_);
             beacon = {};
             if (!transform || !scene_.active(id)) continue;
-            beacon.target = {transform->position, transform->scale * scene_.find(id)->object.radius};
-            // Keep the surface fixed while the demo pivot moves the center.
-            beacon.orientation = i==1 ? Quat::fromAxisAngle({0,0,1},0.32) : transform->rotation;
+            beacon.target = {transform->position, transform->scale * scene_.find(id)->object.radius,
+                             transform->rotation};
+            const auto light=(*states)[0].absolute.km-state.absolute.km;
+            if (light.length()>0) beacon.toStar=light*(1/light.length());
             beacon.selected = selected_ == id;
             if (beacon.selected && camera.mode() != Camera::Mode::Free) tracked = &beacon.target;
         }
@@ -41,12 +52,23 @@ public:
         frame_.showControls = true;
         frame_.hud = controls.hud;
         frame_.hud.mode = camera.mode();
+        frame_.hud.timeRate=float(clock.rate());
+        frame_.hud.paused=clock.paused();
     }
 
     const Frame& frame() const { return frame_; }
 
     void action(Controls::Action action, Layout layout) {
         switch (action) {
+        case Controls::Action::ToggleTime: clock.toggle(); break;
+        case Controls::Action::Slower: clock.slower(); break;
+        case Controls::Action::Faster: clock.faster(); break;
+        case Controls::Action::Normal: clock.normal(); break;
+        case Controls::Action::Epoch: clock.seek(0); break;
+        case Controls::Action::Seek:
+            clock.seek(clock.seconds()+controls.hud.shiftDays*astro::day);
+            controls.hud.shiftDays=0;
+            break;
         case Controls::Action::Reset:
             controls.cancel(camera);
             camera.reset();
@@ -57,7 +79,10 @@ public:
             break;
         case Controls::Action::Focus:
             if (camera.mode() != Camera::Mode::Free) camera.freeFly();
-            else track(selected_ == primary_ ? 0 : 1);
+            else {
+                const auto it=std::find(lights_.begin(),lights_.end(),selected_);
+                track(it==lights_.end() ? 1 : size_t(it-lights_.begin()));
+            }
             break;
         case Controls::Action::Pick: {
             const auto pose = camera.pose();
@@ -65,15 +90,22 @@ public:
             const Vec3d ray{controls.tap.x-layout.width/2, layout.height/2-controls.tap.y, -focal};
             const auto dir = ray * (1/ray.length());
             double nearest = INFINITY;
+            bool direct=false;
             ObjectId hit = 0;
             for (size_t i = 0; i < lights_.size(); ++i) {
                 const auto& target = frame_.beacons[i].target;
                 const auto v = pose.toView(target.center);
                 const double depth = v.dot(dir);
                 const double slop = depth * layout.unit * 0.55 / focal;
-                if (depth > 0 && depth < nearest && target.radius > 0 && v.length() > target.radius &&
-                    v.cross(dir).length() <= std::max(slop, target.radius)) {
-                    nearest = depth;
+                const double offset=v.cross(dir).length();
+                if (depth<=0 || target.radius<=0 || v.length()<=target.radius ||
+                    offset>std::max(slop,target.radius)) continue;
+                // A nearby moon's touch tolerance must not steal a direct planet hit.
+                const bool disk=offset<=target.radius;
+                const double distance=disk ? depth-std::sqrt(target.radius*target.radius-offset*offset) : offset/depth;
+                if ((disk && !direct) || (disk==direct && distance<nearest)) {
+                    nearest = distance;
+                    direct = disk;
                     hit = lights_[i];
                 }
             }
@@ -92,16 +124,14 @@ public:
 private:
     void track(size_t index) {
         const auto target=frame_.beacons[index].target;
-        if (camera.focus(target,index==1 ? 3.6*target.radius : 0)) selected_ = lights_[index];
+        if (camera.focus(target,index ? 3.6*target.radius : 0)) selected_ = lights_[index];
     }
     Scene scene_;
     ObjectId space_ = scene_.create();
     ObjectId sky_ = scene_.create(space_, {Kind::Sky,"Sky"});
-    ObjectId primary_ = scene_.create(space_, {Kind::Beacon,"Amber",0.52});
-    ObjectId pivot_ = scene_.create(primary_);
-    std::array<ObjectId,2> lights_{primary_, scene_.create(pivot_, {Kind::Beacon,"Pelagos",0.38})};
+    static constexpr std::array radii{0.52,0.38,0.12}, axes{0.,2.57,0.92};
+    std::array<ObjectId,astro::amber.size()> centers_{}, lights_{};
     ObjectId selected_ = 0; // No ring; Focus still defaults to the blue target.
-    double phase_ = 0, wind_ = 0;
     Frame frame_;
 };
 } // namespace lsg

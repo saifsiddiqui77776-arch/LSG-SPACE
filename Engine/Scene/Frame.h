@@ -6,13 +6,13 @@
 namespace lsg {
 struct Beacon {
     Target target{};
-    Quat orientation{};
     bool selected = false;
+    Vec3d toStar{}; // world-space unit direction before display scaling
 };
 
 struct Frame {
     CameraPose camera;
-    std::array<Beacon,2> beacons{};
+    std::array<Beacon,3> beacons{}; // primary, terrain planet, rocky moon
     Hud hud{};
     bool showControls = false;
     bool showSky = true;

@@ -18,17 +18,28 @@ struct Layout {
     Circle focus{width-2.2f*unit, height-2.2f*unit, 1.22f*unit};
     Circle reset{width-2.2f*unit, height-5.2f*unit, 1.22f*unit};
     Circle speed{width-5.2f*unit, height-2.2f*unit, 1.22f*unit};
+    float timeY=1.65f*unit;
+    enum class Time { None, Play, Slower, Readout, Faster };
+    Time timeButton(Finger p) const {
+        const float x=(p.x-width/2)/unit;
+        if (std::abs(p.y-timeY)>unit || std::abs(x)>5.8f) return Time::None;
+        if (x<-3.6f) return Time::Play;
+        if (x<-1.6f) return Time::Slower;
+        return x<3.6f ? Time::Readout : Time::Faster;
+    }
 };
 
 struct Hud {
     float stickX = 0, stickY = 0;
     int speed = 1;
     Camera::Mode mode = Camera::Mode::Free;
+    bool paused=false;
+    float timeRate=1, shiftDays=0;
 };
 
 class Controls {
 public:
-    enum class Action { None, Focus, Surface, Pick, Reset };
+    enum class Action { None, Focus, Surface, Pick, Reset, ToggleTime, Slower, Faster, Normal, Seek, Epoch };
     Hud hud;
     Finger tap;
     double speed() const { return std::array{0.35, 1.0, 3.0}[hud.speed]; }
@@ -39,6 +50,7 @@ public:
         hud.stickX = hud.stickY = 0;
         count_ = 0;
         tapping_ = false;
+        hud.shiftDays=0;
     }
 
     void down(Camera& camera, Layout l, Finger p, double time) {
@@ -46,7 +58,8 @@ public:
         if (stickId_ < 0 && l.stick.contains(p)) {
             stickId_ = p.id;
             stick(camera, l, p);
-        } else if (buttonId_ < 0 && (l.focus.contains(p) || l.reset.contains(p) || l.speed.contains(p))) {
+        } else if (buttonId_ < 0 && (l.focus.contains(p) || l.reset.contains(p) || l.speed.contains(p) ||
+                                      l.timeButton(p)!=Layout::Time::None)) {
             buttonId_ = p.id;
             button_ = p;
             pressed_ = time;
@@ -62,6 +75,8 @@ public:
         const auto old = fingers_;
         for (const auto& p : points) {
             if (p.id == stickId_) stick(camera, l, p);
+            if (p.id==buttonId_ && l.timeButton(button_)==Layout::Time::Readout)
+                hud.shiftDays=shift(l,p);
             for (int i = 0; i < count_; ++i)
                 if (fingers_[i].id == p.id) fingers_[i] = p;
         }
@@ -90,6 +105,18 @@ public:
             camera.move(0,0);
         } else if (p.id == buttonId_) {
             buttonId_ = -1;
+            const auto clock=l.timeButton(button_);
+            if (clock==Layout::Time::Readout) {
+                hud.shiftDays=shift(l,p);
+                if (hud.shiftDays!=0) return Action::Seek;
+                if (l.timeButton(p)!=clock) return Action::None;
+                return time-pressed_>=0.55 ? Action::Epoch : Action::Normal;
+            }
+            if (clock==l.timeButton(p)) {
+                if (clock==Layout::Time::Play) return Action::ToggleTime;
+                if (clock==Layout::Time::Slower) return Action::Slower;
+                if (clock==Layout::Time::Faster) return Action::Faster;
+            }
             if (l.reset.contains(button_) && l.reset.contains(p)) return Action::Reset;
             if (l.focus.contains(button_) && l.focus.contains(p))
                 return time - pressed_ >= 0.55 ? Action::Surface : Action::Focus;
@@ -108,6 +135,10 @@ public:
     }
 
 private:
+    float shift(Layout l,Finger p) const {
+        const float days=(p.x-button_.x)/l.unit;
+        return std::abs(days)>0.12f ? std::round(days*100)/100 : 0;
+    }
     void stick(Camera& camera, Layout l, Finger p) {
         const float x = p.x-l.stick.x, y = p.y-l.stick.y;
         const float scale = std::max(std::hypot(x,y), l.stick.radius*0.72f);

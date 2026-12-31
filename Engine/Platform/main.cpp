@@ -8,6 +8,7 @@ namespace {
 struct App {
     lsg::Renderer renderer;
     lsg::Navigation navigation;
+    lsg::FrameTimer timer;
     bool visible = true;
 };
 
@@ -20,6 +21,7 @@ void onCommand(android_app* a, int32_t cmd) {
         cmd == APP_CMD_WINDOW_REDRAW_NEEDED) app.renderer.resize();
     if (cmd == APP_CMD_LOW_MEMORY) app.renderer.trimMemory();
     if (cmd == APP_CMD_RESUME) app.visible = true;
+    if (cmd == APP_CMD_RESUME || cmd == APP_CMD_INIT_WINDOW) app.timer.reset();
     if (cmd == APP_CMD_PAUSE) app.visible = false;
     if (cmd == APP_CMD_PAUSE || cmd == APP_CMD_TERM_WINDOW || cmd == APP_CMD_LOST_FOCUS ||
         cmd == APP_CMD_WINDOW_RESIZED || cmd == APP_CMD_CONFIG_CHANGED)
@@ -61,7 +63,6 @@ void android_main(android_app* a) {
     a->userData = &app;
     a->onAppCmd = onCommand;
     a->onInputEvent = onInput;
-    lsg::FrameTimer timer;
     double elapsed = 0;
     int frames = 0;
     while (!a->destroyRequested) {
@@ -74,7 +75,7 @@ void android_main(android_app* a) {
             continue;
         }
         if (!app.visible || !app.renderer.ready()) continue;
-        const double dt = timer.tick();
+        const double dt = app.timer.tick(1.0);
         app.navigation.update(dt);
         app.renderer.draw(app.navigation.frame());
         elapsed += dt;

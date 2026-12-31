@@ -4,6 +4,7 @@ layout(location=1) in vec2 offset;
 layout(location=2) flat in vec2 style;
 layout(location=3) flat in vec4 body;
 layout(location=4) flat in vec4 rotation;
+layout(location=5) flat in vec3 sun;
 #else
 precision highp float;
 in vec3 tint;
@@ -11,6 +12,7 @@ in vec2 offset;
 flat in vec2 style;
 flat in vec4 body;
 flat in vec4 rotation;
+flat in vec3 sun;
 uniform highp sampler2D sceneColor;
 uniform float directExposure;
 #endif
@@ -82,6 +84,26 @@ vec3 pointLight() {
 
 // PLANET_SHADER
 
+// Fine regolith and overlapping bowls. Blend three planar projections so
+// the crater pattern stays attached to the rotating moon across its poles.
+float impacts(vec2 p) {
+    vec2 cell=floor(p);
+    float seed=cloud(cell);
+    vec2 center=0.5+0.26*(vec2(seed,cloud(cell+19.0))-0.5);
+    float d=length(fract(p)-center)/(0.09+0.23*seed);
+    float rim=1.0-smoothstep(0.0,0.19,abs(d-1.0));
+    return 0.34*rim-0.36*(1.0-smoothstep(0.61,1.0,d));
+}
+
+vec3 moon(vec3 n, vec3 local) {
+    vec3 weight=local*local;
+    float relief=dot(weight,vec3(impacts(local.yz*6.0),impacts(local.zx*6.0),impacts(local.xy*6.0)));
+    vec2 p=local.xy+local.z*vec2(0.48,-0.74);
+    float rock=0.44+0.54*cloud(p*4.1)+0.18*cloud(p*46.0)+0.14*cloud(p*170.0)+relief;
+    float daylight=max(dot(n,sun),0.0);
+    return rock*(vec3(0.024,0.029,0.046)+vec3(1.18,1.04,0.93)*sqrt(daylight));
+}
+
 // Ray intersection keeps the horizon correct
 // when the camera is close enough for the center to leave the screen.
 vec4 beacon() {
@@ -116,12 +138,56 @@ vec4 beacon() {
     float facing = sqrt(max(0.0,1.0-d*d));
     vec3 n = closest-ray*facing;
     vec3 local = n+2.0*cross(rotation.xyz,cross(rotation.xyz,n)+rotation.w*n);
+    if (style.x==10.0) return vec4(moon(n,local),1.0);
     return style.x==1.0 ? vec4(photosphere(local,facing),1.0) : vec4(0.0);
 }
 
 float ink(float distanceToLine) { return 1.0-smoothstep(0.032,0.061,distanceToLine); }
 
+float glyph(vec2 p,int code) {
+    vec2 a=abs(p);
+    if (code==10) return ink(abs(a.x-a.y))*step(max(a.x,a.y),0.17);
+    if (code==12) return ink(a.y)*step(a.x,0.16);
+    // Seven segments, clockwise from the top with bit 6 in the middle.
+    const int bits[12]=int[12](63,6,91,79,102,109,125,7,127,111,0,94);
+    int mask=bits[code%16];
+    float line=code>=16 ? ink(length(p-vec2(0.286,0.325))) : 0.0;
+    int h=p.y < -0.17 ? 0 : (p.y>0.17 ? 3 : 6);
+    int v=p.x>0.0 ? (p.y<0.0 ? 1 : 2) : (p.y<0.0 ? 5 : 4);
+    if ((mask & (1<<h))!=0) line=max(line,ink(length(vec2(max(0.0,a.x-0.157),min(a.y,abs(a.y-0.34))))));
+    if ((mask & (1<<v))!=0) line=max(line,ink(length(vec2(a.x-0.185,max(0.0,abs(a.y-0.17)-0.117)))));
+    return line;
+}
+
+vec4 timeBar() {
+    vec2 p=offset*vec2(5.8,1.0);
+    float d=length(vec2(max(abs(p.x)-4.8,0.0),p.y));
+    float alpha=(1.0-smoothstep(0.94,0.99,d))*0.88;
+    vec3 accent=style.y<0.0 ? vec3(0.33,0.91,0.78) : vec3(0.44,0.76,1.0);
+    vec3 base=mix(vec3(0.048,0.083,0.15),accent,0.55*ink(abs(d-0.93)));
+    float icon=0.0;
+    if (p.x < -3.6) {
+        vec2 q=vec2(p.x+4.6,abs(p.y));
+        if (style.y<0.0) icon=step(-0.21,q.x)*step(q.x+1.55*q.y,0.39);
+        else icon=step(abs(abs(q.x)-0.145),0.081)*step(q.y,0.33);
+    } else if (p.x < -1.6 || p.x > 3.6) {
+        vec2 q=abs(p-vec2(p.x>0.0 ? 4.6 : -2.6,0.0));
+        icon=ink(q.y)*step(q.x,0.31);
+        if (p.x>0.0) icon=max(icon,ink(q.x)*step(q.y,0.31));
+    } else {
+        float x=(p.x-1.0)/0.65+0.5*abs(style.y);
+        int i=int(floor(x));
+        if (i>=0 && i<int(abs(style.y))) {
+            float code=i<4 ? body[i] : rotation[i-4];
+            icon=glyph(vec2((fract(x)-0.5)*0.65,p.y),int(code));
+        }
+        accent=vec3(0.9,0.95,1.0);
+    }
+    return vec4(mix(base,accent,icon)*alpha,alpha);
+}
+
 vec4 control() {
+    if (style.x==11.0) return timeBar();
     float r = length(offset);
     vec2 p = abs(offset);
     vec3 blue = vec3(0.32,0.70,1.0);
@@ -164,7 +230,7 @@ void main() {
         pixel = vec4(displayColor(hdr,style.y),1.0);
         return;
     }
-    if (style.x >= 3.0 && style.x < 8.0) { pixel = control(); return; }
+    if ((style.x >= 3.0 && style.x < 8.0) || style.x==11.0) { pixel = control(); return; }
 #endif
     if (style.x < 0.0) {
         vec3 sky = skyLight(normalize(tint));
