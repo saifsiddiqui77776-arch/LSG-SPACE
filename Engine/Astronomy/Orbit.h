@@ -3,9 +3,9 @@
 #include <optional>
 #include <array>
 #include "Mathematics/Quat.h"
+#include "Astronomy/Gravity.h"
 
 namespace lsg::astro {
-inline constexpr double G = 6.67430e-20; // km^3 / (kg s^2), CODATA 2018
 inline constexpr double tau = 2*std::numbers::pi;
 
 struct State {
@@ -23,7 +23,7 @@ struct Orbit {
     }
 
     double period(double totalKg) const {
-        return tau*axisKm*std::sqrt(axisKm/(G*totalKg));
+        return tau*axisKm*std::sqrt(axisKm/mu(totalKg));
     }
 
     std::optional<State> at(double seconds, double totalKg) const {

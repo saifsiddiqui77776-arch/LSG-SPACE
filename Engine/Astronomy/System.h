@@ -34,8 +34,7 @@ bool validSystem(const std::array<Body,N>& bodies) {
     for (size_t i=0; i<N; ++i) {
         const auto& b=bodies[i];
         if (!std::isfinite(b.spin.tilt) || !std::isfinite(b.spin.periodSec)) return false;
-        if (b.name.empty() || !std::isfinite(b.massKg) || b.massKg<=0 ||
-            !std::isfinite(b.radiusKm) || b.radiusKm<=0 || (i && b.parent>=i)) return false;
+        if (b.name.empty() || !surface(b.massKg,b.radiusKm) || (i && b.parent>=i)) return false;
         if (i && bodies[b.parent].type != (b.type==Type::Moon ? Type::Planet : Type::Star)) return false;
         if (i && (!b.orbit.at(0,b.massKg+bodies[b.parent].massKg) ||
             b.orbit.axisKm*(1-b.orbit.eccentricity)<=b.radiusKm+bodies[b.parent].radiusKm)) return false;
@@ -54,6 +53,7 @@ inline constexpr std::array amber{
 struct Pose {
     State relative, absolute;
     Quat orientation;
+    Vec3d parentGravityKmPerSec2;
 };
 
 // Each orbit uses the same inertial axes. A parent's daily spin never
@@ -70,6 +70,9 @@ std::optional<std::array<Pose,N>> evaluate(const std::array<Body,N>& system,doub
         const auto state=b.orbit.at(seconds,b.massKg+system[b.parent].massKg);
         if (!state) return {};
         const auto& parent=out[b.parent].absolute;
+        const auto gravity=acceleration(system[b.parent].massKg,state->km);
+        if (!gravity) return {};
+        out[i].parentGravityKmPerSec2=*gravity;
         out[i].relative=*state;
         out[i].absolute={parent.km+state->km,parent.kmPerSec+state->kmPerSec};
     }

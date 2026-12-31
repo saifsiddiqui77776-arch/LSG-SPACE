@@ -60,4 +60,20 @@ int main() {
     auto fast=amber;
     fast[1].spin.periodSec=1;
     CHECK((evaluate(fast,123.4)->at(2).absolute.km-evaluate(amber,123.4)->at(2).absolute.km).length()==0);
+    const double kg=5.9722e24, km=6371;
+    const auto ground=surface(kg,km).value();
+    CHECK(std::abs(ground.gravityMps2-9.82)<0.01);
+    CHECK(std::abs(ground.escapeKmPerSec-11.186)<0.005);
+    CHECK(!surface(kg,0) && !surface(-kg,km) && !surface(INFINITY,km));
+    CHECK(!acceleration(kg,{}) && !acceleration(NAN,{0,0,km}));
+    const auto g=acceleration(kg,{0,2*km,0}).value();
+    CHECK(g.x==0 && g.z==0 && std::abs(4000*g.y+ground.gravityMps2)<1e-12);
+    for (size_t i : {1,2}) {
+        const auto& b=amber[i];
+        const double parent=amber[b.parent].massKg;
+        const auto minus=evaluate(amber,-1).value(), plus=evaluate(amber,1).value();
+        const auto dv=(plus[i].relative.kmPerSec-minus[i].relative.kmPerSec)*0.5;
+        const auto expected=epoch[i].parentGravityKmPerSec2*(1+b.massKg/parent);
+        CHECK((dv-expected).length()<1e-8*expected.length());
+    }
 }
